@@ -26,7 +26,8 @@
     "lint": "yarn run lint:ts",
     "fix": "yarn run lint:ts:fix",
     "prepublishOnly": "yarn run build",
-    "update-biome": "yarn add -D --exact @biomejs/biome && npx @biomejs/biome migrate --write"
+    "update-biome": "yarn add -D --exact @biomejs/biome && npx @biomejs/biome migrate --write",
+    "deps:refresh": "yarn up -R '**' && yarn dedupe"
   },
   "keywords": [
     "audio",
@@ -82,5 +83,5 @@
     "music-metadata": "^11.12.3",
     "typescript": "^7.0.2"
   },
-  "packageManager": "yarn@4.18.1"
+  "packageManager": "yarn@4.19.0"
 }
