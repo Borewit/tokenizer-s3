@@ -14,13 +14,14 @@ updates:
       - dependency-name: "@aws-sdk/client-s3"
         update-types: ["version-update:semver-patch"]
     groups:
+      # Without this group, GitHub combines security updates in a group named after the ecosystem: "npm_and_yarn"
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
       aws-sdk:
         patterns:
           - "@aws-sdk/*"
-      remark:
-        dependency-type: "development"
-        patterns:
-          - "remark*"
       types:
         dependency-type: "development"
         patterns:
