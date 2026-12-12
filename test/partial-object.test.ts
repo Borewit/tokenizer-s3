@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { type GetObjectRequest, S3Client } from '@aws-sdk/client-s3';
 import { assert } from 'chai';
@@ -7,6 +8,7 @@ import { fileTypeFromTokenizer } from 'file-type';
 import { parseFromTokenizer } from 'music-metadata';
 import { createTokenizerView, EndOfStreamError, TokenizerBoundaryError } from 'strtok3';
 import { makeChunkedTokenizerFromS3, makeStreamingTokenizerFromS3 } from '../lib/index.js';
+import type { S3RequestClient } from '../lib/s3-request.js';
 import { createPatternData } from './fake-s3-client.js';
 import { S3CompatibleServer, type S3CompatibleServerOptions } from './s3-compatible-server.js';
 
@@ -25,11 +27,11 @@ async function getError(promise: Promise<unknown>): Promise<Error> {
 
 describe('Part of an object', () => {
   let server: S3CompatibleServer;
-  let client: S3Client;
+  let client: S3Client | undefined;
   let data: Uint8Array;
   let wav: Uint8Array;
 
-  async function start(options?: S3CompatibleServerOptions) {
+  async function start(options?: S3CompatibleServerOptions): Promise<S3Client> {
     wav = new Uint8Array(await readFile(fixturePath));
     // An object with another file embedded, such as an uncompressed archive
     data = createPatternData(size);
@@ -43,11 +45,15 @@ describe('Part of an object', () => {
       maxAttempts: 1,
       credentials: { accessKeyId: 'test', secretAccessKey: 'test' }
     });
+    return client;
   }
 
   afterEach(async () => {
-    client.destroy();
-    await server.stop();
+    if (client) {
+      client.destroy();
+      await server.stop();
+      client = undefined;
+    }
   });
 
   function objectRequest(Range?: string): GetObjectRequest {
@@ -63,8 +69,8 @@ describe('Part of an object', () => {
     ];
     for (const [range, first, end] of ranges) {
       it(`reads ${range}, and reports its size`, async () => {
-        await start();
-        const tokenizer = await makeStreamingTokenizerFromS3(client, objectRequest(range));
+        const s3 = await start();
+        const tokenizer = await makeStreamingTokenizerFromS3(s3, objectRequest(range));
         try {
           assert.strictEqual(tokenizer.fileInfo.size, end - first, 'fileInfo.size');
           assert.strictEqual(tokenizer.fileInfo.mimeType, 'application/x-tar', 'fileInfo.mimeType');
@@ -85,8 +91,8 @@ describe('Part of an object', () => {
     }
 
     it('rejects when the endpoint ignores the range', async () => {
-      await start({ ignoreRange: true });
-      const error = await getError(makeStreamingTokenizerFromS3(client, objectRequest('bytes=1000-1999')));
+      const s3 = await start({ ignoreRange: true });
+      const error = await getError(makeStreamingTokenizerFromS3(s3, objectRequest('bytes=1000-1999')));
       assert.match(error.message, /did not return the requested range/);
       while (server.openResponses > 0) {
         await new Promise(resolve => setTimeout(resolve, 5));
@@ -94,17 +100,47 @@ describe('Part of an object', () => {
     });
   });
 
+  describe('makeStreamingTokenizerFromS3 with a different range returned', () => {
+    const responses: [string, string, boolean][] = [
+      ['bytes=10-19', 'bytes 10-19/100', true],
+      ['bytes=10-19', 'bytes 10-19/*', true],
+      ['bytes=90-199', 'bytes 90-99/100', true],
+      ['bytes=90-', 'bytes 90-99/100', true],
+      ['bytes=-10', 'bytes 90-99/100', true],
+      ['bytes=-200', 'bytes 0-99/100', true],
+      ['bytes=10-19', 'bytes 10-99/100', false],
+      ['bytes=10-19', 'bytes 0-9/100', false],
+      ['bytes=10-19', 'bytes 10-14/100', false],
+      ['bytes=90-', 'bytes 90-94/100', false],
+      ['bytes=-10', 'bytes 0-9/100', false],
+      ['bytes=-10', 'bytes 80-99/100', false]
+    ];
+    for (const [Range, ContentRange, accepted] of responses) {
+      it(`${accepted ? 'accepts' : 'rejects'} ${ContentRange} for ${Range}`, async () => {
+        const body = Readable.from([new Uint8Array(1)]);
+        const s3: S3RequestClient = { send: async () => ({ ContentRange, Body: body }) };
+        const pending = makeStreamingTokenizerFromS3(s3, { Bucket: 'bucket', Key: 'key', Range });
+        if (accepted) {
+          await (await pending).close();
+        } else {
+          assert.match((await getError(pending)).message, /did not return the requested range/);
+        }
+        assert.isTrue(body.destroyed, 'body is released');
+      });
+    }
+  });
+
   describe('makeChunkedTokenizerFromS3', () => {
     it('refuses a Range, without a request', async () => {
-      await start();
-      const error = await getError(makeChunkedTokenizerFromS3(client, objectRequest('bytes=1000-1999')));
+      const s3 = await start();
+      const error = await getError(makeChunkedTokenizerFromS3(s3, objectRequest('bytes=1000-1999')));
       assert.match(error.message, /createTokenizerView/);
       assert.lengthOf(server.requests, 0);
     });
 
     it('reads an embedded file with a view, without downloading the rest', async () => {
-      await start();
-      const tokenizer = await makeChunkedTokenizerFromS3(client, objectRequest());
+      const s3 = await start();
+      const tokenizer = await makeChunkedTokenizerFromS3(s3, objectRequest());
       try {
         tokenizer.setPosition(wavOffset);
         const fileType = await fileTypeFromTokenizer(createTokenizerView(tokenizer, wav.length));
@@ -131,8 +167,8 @@ describe('Part of an object', () => {
     });
 
     it('refuses to read beyond the end of a view', async () => {
-      await start();
-      const tokenizer = await makeChunkedTokenizerFromS3(client, objectRequest());
+      const s3 = await start();
+      const tokenizer = await makeChunkedTokenizerFromS3(s3, objectRequest());
       try {
         tokenizer.setPosition(wavOffset);
         const view = createTokenizerView(tokenizer, 100);
