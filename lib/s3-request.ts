@@ -122,28 +122,34 @@ export class S3Request implements IRangeRequestClient {
     // Each request has its own controller, to release one response without aborting other requests
     const controller = new AbortController();
     const { signal } = this.abortController;
-    const abort = () => controller.abort();
+    let response: S3RequestResponse | undefined;
+    const abort = () => {
+      // Both are required, as the AWS SDK may have wrapped the stream of the connection to validate a checksum:
+      // aborting the request releases the connection, destroying the body ends a pending read of the wrapper.
+      controller.abort();
+      if (response?.Body instanceof Readable) {
+        response.Body.destroy();
+      }
+    };
     if (signal.aborted) {
       abort();
     } else {
       signal.addEventListener('abort', abort, { once: true });
     }
 
-    let response: S3RequestResponse | undefined;
     const release = () => {
       signal.removeEventListener('abort', abort);
-      const body = response?.Body instanceof Readable ? response.Body : undefined;
-      if (body?.readableEnded) {
+      if (response?.Body instanceof Readable && response.Body.readableEnded) {
         return; // Read entirely: leave the connection open for the next request
       }
-      // Destroying the body is not sufficient: the AWS SDK may have wrapped the stream of the connection,
-      // to validate a checksum. Aborting the request does release the connection.
       abort();
-      body?.destroy();
     };
 
     try {
       response = await this.s3.send(new GetObjectCommand(request), { abortSignal: controller.signal });
+      if (controller.signal.aborted) {
+        abort(); // Aborted before the body was known
+      }
       return { response, release };
     } catch (error) {
       release();

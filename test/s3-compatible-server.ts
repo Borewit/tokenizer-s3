@@ -8,6 +8,8 @@ export interface S3CompatibleObject {
   versionId?: string;
   /** Additional headers of a response with the entire object, for example a checksum. */
   headers?: Record<string, string>;
+  /** Additional headers of a response with a part of the object. */
+  rangeHeaders?: Record<string, string>;
   /** Never send the bytes from this position on, and keep the response open. */
   stallFrom?: number;
 }
@@ -147,6 +149,7 @@ export class S3CompatibleServer {
     const last = this.options.ignoreRangeEnd ? totalSize - 1 : parsed[1];
     response.writeHead(206, {
       ...headers,
+      ...object.rangeHeaders,
       'Content-Length': String(last - first + 1),
       'Content-Range': `bytes ${first}-${last}/${totalSize}`
     });
