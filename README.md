@@ -54,6 +54,7 @@ Reads from the S3 as a stream.
 
   The S3 object request containing details about the S3 object to fetch.
   This includes properties like the bucket name and object key.
+  A `Range` is refused, see [Reading a part of an object](#reading-a-part-of-an-object).
 
 - `options` (`S3ChunkedTokenizerOptions`, optional): see [Options](#options)
 
@@ -88,6 +89,7 @@ Reads from the S3 as a stream.
   
   The S3 object request containing details about the S3 object to fetch.
   This includes properties like the bucket name and object key.
+  With a `Range`, only that part of the object is read, see [Reading a part of an object](#reading-a-part-of-an-object).
 
 - `options` (`S3TokenizerOptions`, optional): see [Options](#options)
 
@@ -118,6 +120,35 @@ const tokenizer = await makeChunkedTokenizerFromS3(s3, objRequest, {
 
 `maxBufferSize` does not limit the total memory used: the chunked tokenizer keeps the ranges it fetched until it is released,
 and reading into your own buffer is not limited.
+
+### Reading a part of an object
+
+To read a file embedded in an object, such as a track in an uncompressed archive, use a view of [strtok3](https://github.com/Borewit/strtok3) on the chunked tokenizer.
+Only the ranges needed are requested from S3.
+
+```js
+import { createTokenizerView } from 'strtok3';
+import { parseFromTokenizer } from 'music-metadata';
+
+const tokenizer = await makeChunkedTokenizerFromS3(s3, objRequest);
+try {
+  tokenizer.setPosition(offset); // Start of the embedded file
+  const view = createTokenizerView(tokenizer, length);
+  const metadata = await parseFromTokenizer(view);
+} finally {
+  await tokenizer.close(); // Closing a view does not close the tokenizer
+}
+```
+
+Positions in a view are relative to its start, and reading beyond its end is rejected.
+A view shares the position of its tokenizer, so do not read from both at the same time.
+
+To read a part from start to end, the streaming tokenizer also accepts a `Range`.
+The `fileInfo.size` of the tokenizer is the size of that part:
+
+```js
+const tokenizer = await makeStreamingTokenizerFromS3(s3, { ...objRequest, Range: 'bytes=1000-1999' });
+```
 
 ### Closing the tokenizer
 
