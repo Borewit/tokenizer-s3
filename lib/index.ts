@@ -1,33 +1,56 @@
 import type { Readable } from 'node:stream';
 import type { GetObjectRequest } from '@aws-sdk/client-s3';
 import { tokenizer } from '@tokenizer/range';
-import { fromStream, type IRandomAccessTokenizer, type ITokenizer } from 'strtok3';
+import { fromStream, type IRandomAccessTokenizer, type IReadChunkOptions, type ITokenizer } from 'strtok3';
+import { type S3ChunkedTokenizerOptions, type S3TokenizerOptions, validateMaxBufferSize } from './options.js';
 import { S3Request, type S3RequestClient } from './s3-request.js';
+
+export type { S3ChunkedTokenizerOptions, S3TokenizerOptions } from './options.js';
 
 /**
  * Initialize streaming tokenizer
  * @param s3 client
  * @param objRequest S3 object request
- * @return Tokenizer supporting random-access
+ * @param options Tokenizer options
+ * @return Tokenizer, reading the object as a stream
  */
 export async function makeStreamingTokenizerFromS3(
   s3: S3RequestClient,
-  objRequest: GetObjectRequest
+  objRequest: GetObjectRequest,
+  options: S3TokenizerOptions = {}
 ): Promise<ITokenizer> {
+  const { abortSignal, maxBufferSize } = options;
+  validateMaxBufferSize(maxBufferSize);
+  abortSignal?.throwIfAborted();
+
   const s3request = new S3Request(s3, objRequest);
-  const info = await s3request.getResponse('GET', [0, 0]);
-  const { response, release } = await s3request.getObject();
+  // Cancel pending requests; the tokenizer takes over once initialized
+  const abortInitialization = () => s3request.abort();
+  abortSignal?.addEventListener('abort', abortInitialization, { once: true });
   try {
-    const tokenizer = await fromStream(response.Body as Readable, {
-      fileInfo: {
-        mimeType: info.mimeType,
-        size: info.size
-      }
-    });
-    return releaseOnClose(tokenizer, release);
+    const info = await s3request.getResponse('GET', [0, 0]);
+    const { response, release } = await s3request.getObject();
+    try {
+      const tokenizer = await fromStream(response.Body as Readable, {
+        abortSignal,
+        maxBufferSize,
+        fileInfo: {
+          mimeType: info.mimeType,
+          size: info.size
+        }
+      });
+      rejectWithAbortReason(tokenizer, abortSignal);
+      return releaseOnClose(tokenizer, release);
+    } catch (error) {
+      release();
+      throw error;
+    }
   } catch (error) {
-    release();
+    // The S3 client rejects with its own error: report the abort reason instead
+    abortSignal?.throwIfAborted();
     throw error;
+  } finally {
+    abortSignal?.removeEventListener('abort', abortInitialization);
   }
 }
 
@@ -50,17 +73,46 @@ function releaseOnClose(tokenizer: ITokenizer, release: () => void): ITokenizer 
 }
 
 /**
+ * Reject reads with the reason of the abort signal, as the chunked tokenizer does.
+ * All other read methods of the tokenizer use these two.
+ */
+function rejectWithAbortReason(tokenizer: ITokenizer, abortSignal?: AbortSignal): void {
+  if (!abortSignal) {
+    return;
+  }
+  for (const method of ['readBuffer', 'peekBuffer'] as const) {
+    const original = tokenizer[method].bind(tokenizer);
+    tokenizer[method] = async (buffer: Uint8Array, options?: IReadChunkOptions) => {
+      abortSignal.throwIfAborted();
+      try {
+        return await original(buffer, options);
+      } catch (error) {
+        abortSignal.throwIfAborted();
+        throw error;
+      }
+    };
+  }
+}
+
+/**
  * Initialize chunked / random access tokenizer to S3 object
  * @param s3 S3 client
  * @param objRequest S3 object request
- * @return Streaming tokenizer
+ * @param options Tokenizer options
+ * @return Tokenizer supporting random-access
  */
 export async function makeChunkedTokenizerFromS3(
   s3: S3RequestClient,
-  objRequest: GetObjectRequest
+  objRequest: GetObjectRequest,
+  options: S3ChunkedTokenizerOptions = {}
 ): Promise<IRandomAccessTokenizer> {
+  const { abortSignal, maxBufferSize, initialChunkSize, minimumChunkSize } = options;
   const s3request = new S3Request(s3, objRequest);
   return tokenizer(s3request, {
-    avoidHeadRequests: true
+    avoidHeadRequests: true,
+    abortSignal,
+    maxBufferSize,
+    initialChunkSize,
+    minimumChunkSize
   });
 }

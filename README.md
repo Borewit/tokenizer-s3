@@ -38,7 +38,7 @@ from an Amazon S3 client for use in extracting metadata from media files.
 #### Function Signature
 
 ```ts
-function makeChunkedTokenizerFromS3(s3: S3Client, objRequest: GetObjectRequest): Promise<IRandomAccessTokenizer>
+function makeChunkedTokenizerFromS3(s3: S3Client, objRequest: GetObjectRequest, options?: S3ChunkedTokenizerOptions): Promise<IRandomAccessTokenizer>
 ```
 Reads from the S3 as a stream.
 
@@ -55,7 +55,7 @@ Reads from the S3 as a stream.
   The S3 object request containing details about the S3 object to fetch.
   This includes properties like the bucket name and object key.
 
-- `options` (`IS3Options`, optional):
+- `options` (`S3ChunkedTokenizerOptions`, optional): see [Options](#options)
 
 #### Returns
 
@@ -72,7 +72,7 @@ Initialize a tokenizer from an Amazon S3 client for use in extracting metadata f
 #### Function Signature
 
 ```ts
-function makeStreamingTokenizerFromS3(s3: S3Client, objRequest: GetObjectRequest): Promise<ITokenizer>
+function makeStreamingTokenizerFromS3(s3: S3Client, objRequest: GetObjectRequest, options?: S3TokenizerOptions): Promise<ITokenizer>
 ```
 Reads from the S3 as a stream.
 
@@ -89,12 +89,35 @@ Reads from the S3 as a stream.
   The S3 object request containing details about the S3 object to fetch.
   This includes properties like the bucket name and object key.
 
+- `options` (`S3TokenizerOptions`, optional): see [Options](#options)
+
 #### Returns
  
 - `Promise<ITokenizer>`:
  
   A Promise that resolves to an instance of `ITokenizer`.
   This tokenizer can be used to extract metadata from the specified media file in the S3 object.
+
+### Options
+
+| Option | Tokenizer | Description |
+| --- | --- | --- |
+| `abortSignal` | both | [`AbortSignal`](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal) which cancels the initialization, pending reads and the download. Reads reject with the reason of the signal. |
+| `maxBufferSize` | both | Maximum number of bytes allocated for a single token, or for looking ahead in a stream. A token exceeding it is rejected with a `BufferSizeError` of [strtok3](https://github.com/Borewit/strtok3). Unlimited by default. |
+| `initialChunkSize` | chunked | Number of bytes requested to determine the size of the object, 4096 by default. |
+| `minimumChunkSize` | chunked | Minimum number of bytes to request at once, 1024 by default. |
+
+Use `AbortSignal.timeout()` to set a timeout, and `maxBufferSize` to protect against corrupt or malicious files announcing a huge token:
+
+```js
+const tokenizer = await makeChunkedTokenizerFromS3(s3, objRequest, {
+  abortSignal: AbortSignal.timeout(10_000), // For the lifetime of the tokenizer
+  maxBufferSize: 16 * 1024 * 1024
+});
+```
+
+`maxBufferSize` does not limit the total memory used: the chunked tokenizer keeps the ranges it fetched until it is released,
+and reading into your own buffer is not limited.
 
 ### Closing the tokenizer
 
