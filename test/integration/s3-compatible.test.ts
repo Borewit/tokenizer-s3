@@ -30,13 +30,16 @@ async function getError(promise: Promise<ITokenizer>): Promise<Error> {
   throw new Error('Expected a rejection');
 }
 
+// For the tests and, as hooks do not inherit it, for the hooks: starting a server includes downloading its image
+const timeout = 120_000;
+
 const available = await isS3ServerAvailable();
 if (!available) {
   console.warn('Skipping Docker S3 tests: Docker is not available and S3_ENDPOINT is not set');
 }
 
 for (const serverName of getServerNames()) {
-  describe.skipIf(!available)(`S3-compatible endpoint: ${serverName}`, () => {
+  describe.skipIf(!available)(`S3-compatible endpoint: ${serverName}`, { timeout }, () => {
     let environment: S3TestEnvironment | undefined;
     let client: S3Client;
     let wav: Uint8Array;
@@ -77,7 +80,7 @@ for (const serverName of getServerNames()) {
           ContentType: 'audio/x-wav'
         })
       );
-    }, 120_000); // Including the download of the image
+    }, timeout);
 
     afterAll(async () => {
       if (!environment) {
@@ -89,7 +92,7 @@ for (const serverName of getServerNames()) {
         client.destroy();
       }
       await environment.stop();
-    });
+    }, timeout);
 
     it('initializes a chunked tokenizer with the object size and MIME-type', async () => {
       const tokenizer = await makeChunkedTokenizerFromS3(client, { Bucket: bucket, Key: key });
