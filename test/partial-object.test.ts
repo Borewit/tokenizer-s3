@@ -113,7 +113,13 @@ describe('Part of an object', () => {
       ['bytes=10-19', 'bytes 10-14/100', false],
       ['bytes=90-', 'bytes 90-94/100', false],
       ['bytes=-10', 'bytes 0-9/100', false],
-      ['bytes=-10', 'bytes 80-99/100', false]
+      ['bytes=-10', 'bytes 80-99/100', false],
+      // The end is before the start
+      ['bytes=90-', 'bytes 90-80/81', false],
+      // Without the size of the object, it is unknown if the range ends at the end of the object
+      ['bytes=90-', 'bytes 90-94/*', false],
+      ['bytes=10-19', 'bytes 10-14/*', false],
+      ['bytes=-10', 'bytes 0-4/*', false]
     ];
     for (const [Range, ContentRange, accepted] of responses) {
       it(`${accepted ? 'accepts' : 'rejects'} ${ContentRange} for ${Range}`, async () => {

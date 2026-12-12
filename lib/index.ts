@@ -77,12 +77,16 @@ function getRangeSize(range: string, response: S3RequestResponse): number {
  * Check a returned range, which may end before the requested range at the end of the object
  */
 function isRequestedRange(range: string, first: number, last: number, objectSize?: number): boolean {
+  if (first > last) {
+    return false;
+  }
   const requested = /^bytes=(\d*)-(\d*)$/.exec(range);
   if (!requested) {
     return true; // Leave other notations to S3
   }
   const [start, end] = [requested[1], requested[2]].map(value => (value === '' ? undefined : Number(value)));
-  const endOfObject = objectSize === undefined || last === objectSize - 1;
+  // Without the size of the object, it is unknown if the range ends at the end of the object
+  const endOfObject = objectSize !== undefined && last === objectSize - 1;
   if (start === undefined) {
     // The last number of bytes, or the entire object when it is smaller
     return endOfObject && (first === 0 ? last < (end ?? 0) : last - first + 1 === end);
