@@ -1,7 +1,7 @@
 {
   "name": "@tokenizer/s3",
   "version": "1.0.4",
-  "description": "Amazon S3 tokenizer",
+  "description": "Read S3 objects as a strtok3 tokenizer, from Amazon S3 and S3-compatible storage",
   "type": "module",
   "exports": "./lib/index.js",
   "types": "lib/index.d.ts",
@@ -36,6 +36,9 @@
     "chunk",
     "range",
     "Amazon",
+    "S3-compatible",
+    "tokenizer",
+    "strtok3",
     "cloud"
   ],
   "author": {
@@ -65,8 +68,7 @@
     "strtok3": "^10.8.0"
   },
   "peerDependencies": {
-    "@aws-sdk/client-s3": ">=3.0.0 <4.0.0",
-    "@aws-sdk/credential-providers": ">=3.0.0 <4.0.0"
+    "@aws-sdk/client-s3": ">=3.0.0 <4.0.0"
   },
   "devDependencies": {
     "@aws-sdk/client-s3": "^3.1187.0",
