@@ -171,7 +171,7 @@ Module: version [0.3.0](https://github.com/Borewit/tokenizer-s3/releases/tag/v0.
 The distributed JavaScript codebase is compliant with the [ECMAScript 2020 (11th Edition)](https://en.wikipedia.org/wiki/ECMAScript_version_history#11th_Edition_%E2%80%93_ECMAScript_2020) standard.
 
 This module requires a [Node.js ≥ 16](https://nodejs.org/en/about/previous-releases) engine.
-It can also be used in a browser environment when bundled with a module bundler.
+Browsers are not supported, as the response of the S3 client is read as a Node.js stream.
 
 For TypeScript CommonJs backward compatibility, you can use [load-esm](https://github.com/Borewit/load-esm).
 
@@ -223,64 +223,68 @@ Do not assume universal compatibility: record the provider, client version and a
 
 ### Determine S3 file type
 
-Determine file type (based on it's content) from a file stored Amazon S3 cloud:
+Determine the file type of an S3 object, based on its content:
 ```js
 import { fileTypeFromTokenizer } from 'file-type';
 import { fromEnv } from '@aws-sdk/credential-providers';
 import { S3Client } from '@aws-sdk/client-s3';
 import { makeChunkedTokenizerFromS3 } from '@tokenizer/s3';
 
-(async () => {
+// Initialize S3 client
+const s3 = new S3Client({
+  region: 'eu-west-2',
+  credentials: fromEnv()
+});
 
-  // Initialize S3 client
-  const s3 = new S3Client({
-    region: 'eu-west-2',
-    credentials: fromEnv(),
-  });
+// Initialize S3 tokenizer
+const tokenizer = await makeChunkedTokenizerFromS3(s3, {
+  Bucket: 'affectlab',
+  Key: '1min_35sec.mp4'
+});
 
-  // Initialize S3 tokenizer
-  const s3Tokenizer = await makeChunkedTokenizerFromS3(s3, {
-    Bucket: 'affectlab',
-    Key: '1min_35sec.mp4'
-  });
-
+try {
   // Figure out what kind of file it is
-  const fileType = await fileTypeFromTokenizer(s3Tokenizer);
+  const fileType = await fileTypeFromTokenizer(tokenizer);
   console.log(fileType);
-})();
+} finally {
+  await tokenizer.close();
+}
 ```
 
 See also [example at file-type](https://github.com/sindresorhus/file-type#filetypefromtokenizertokenizer).
 
 ### Reading audio metadata from Amazon S3 
 
-Retrieve music-metadata 
+Retrieve the metadata of an audio file with [music-metadata](https://github.com/Borewit/music-metadata):
 ```js
 import { makeChunkedTokenizerFromS3 } from '@tokenizer/s3';
 import { S3Client } from '@aws-sdk/client-s3';
-import { parseFromTokenizer } from 'music-metadata/lib/core';
+import { parseFromTokenizer } from 'music-metadata';
 
 /**
  * Retrieve metadata from Amazon S3 object
+ * @param s3 S3 client
  * @param objRequest S3 object request
- * @param options `tokenizer-s3` options
+ * @param options `music-metadata` options
  * @return Metadata
  */
 async function parseS3Object(s3, objRequest, options) {
-  const s3Tokenizer = await makeChunkedTokenizerFromS3(s3, objRequest);
-  return parseFromTokenizer(s3Tokenizer, options);
+  const tokenizer = await makeChunkedTokenizerFromS3(s3, objRequest);
+  try {
+    return await parseFromTokenizer(tokenizer, options);
+  } finally {
+    await tokenizer.close();
+  }
 }
 
-(async () => {
-  const s3 = new S3Client({});
+const s3 = new S3Client({});
 
-  const metadata = await parseS3Object(s3, {
-    Bucket: 'standing0media',
-    Key: '01 Where The Highway Takes Me.mp3'
-  });
+const metadata = await parseS3Object(s3, {
+  Bucket: 'standing0media',
+  Key: '01 Where The Highway Takes Me.mp3'
+});
 
-  console.log(metadata);
-})();
+console.log(metadata);
 ```
 
 A module implementation of this example can be found in [@music-metadata/s3](https://github.com/Borewit/music-metadata-s3).

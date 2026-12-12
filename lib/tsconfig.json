@@ -1,8 +1,7 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    "declaration": true,
-    "strict": true
+    "declaration": true
   },
   "exclude": ["test.ts", "**/*.spec.ts"]
 }
