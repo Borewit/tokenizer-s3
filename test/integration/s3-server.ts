@@ -97,20 +97,6 @@ export async function startS3Server(name: string): Promise<S3TestEnvironment | u
   const server = s3Servers[name];
   const credentials = { accessKeyId: 'tokenizer-s3', secretAccessKey: randomBytes(16).toString('hex') };
   const containerName = `tokenizer-s3-${process.pid}-${randomBytes(4).toString('hex')}`;
-  await execFileAsync('docker', [
-    'run',
-    '-d',
-    '--name',
-    containerName,
-    '-p',
-    `127.0.0.1::${server.port}`,
-    '--tmpfs',
-    '/data:mode=1777',
-    ...Object.entries(server.env(credentials)).flatMap(([key, value]) => ['-e', `${key}=${value}`]),
-    server.image,
-    ...server.command
-  ]);
-
   const stop = async () => {
     await execFileAsync('docker', ['rm', '-f', '-v', containerName]).catch(() => {
       // The container may already be gone (for example after a failed start).
@@ -118,6 +104,19 @@ export async function startS3Server(name: string): Promise<S3TestEnvironment | u
   };
 
   try {
+    await execFileAsync('docker', [
+      'run',
+      '-d',
+      '--name',
+      containerName,
+      '-p',
+      `127.0.0.1::${server.port}`,
+      '--tmpfs',
+      '/data:mode=1777',
+      ...Object.entries(server.env(credentials)).flatMap(([key, value]) => ['-e', `${key}=${value}`]),
+      server.image,
+      ...server.command
+    ]);
     const endpoint = `http://127.0.0.1:${await getPublishedPort(containerName, server.port)}`;
     await waitForEndpoint(endpoint, containerName);
     return { endpoint, credentials, stop };
