@@ -37,6 +37,12 @@ describe('Tokenizer options', function () {
     server.addObject('plain', { data });
     server.addObject('stalled', { data, stallFrom });
     server.addObject('stalled-start', { data, stallFrom: 0 });
+    // The SDK wraps the body of a response with a checksum in another stream
+    server.addObject('stalled-start-checksum', {
+      data,
+      stallFrom: 0,
+      rangeHeaders: { 'x-amz-checksum-crc32': 'AAAAAA==' }
+    });
     client = new S3Client({
       region: 'us-east-1',
       endpoint: await server.start(),
@@ -85,19 +91,32 @@ describe('Tokenizer options', function () {
           assert.lengthOf(server.requests, 0);
         });
 
-        it('cancels the initialization', async () => {
+        for (const key of ['stalled-start', 'stalled-start-checksum']) {
+          it(`cancels the initialization while reading the response (${key})`, async () => {
+            await start();
+            const controller = new AbortController();
+            const pending = getError(makeTokenizer(client, objectRequest(key), { abortSignal: controller.signal }));
+            // Give the client time to receive the headers, and to start reading the body
+            await new Promise(resolve => setTimeout(resolve, 100));
+            assert.strictEqual(server.openResponses, 1, 'response is pending');
+            controller.abort(reason);
+            assert.strictEqual(await pending, reason);
+            await downloadsStopped();
+            assert.lengthOf(getEventListeners(controller.signal, 'abort'), 0, 'listeners');
+          });
+        }
+
+        it('takes precedence over other errors once aborted', async () => {
           await start();
           const controller = new AbortController();
-          const pending = getError(
-            makeTokenizer(client, objectRequest('stalled-start'), { abortSignal: controller.signal })
-          );
-          while (server.openResponses === 0) {
-            await new Promise(resolve => setTimeout(resolve, 5));
-          }
+          const tokenizer = await makeTokenizer(client, objectRequest('plain'), {
+            abortSignal: controller.signal,
+            maxBufferSize: 1024
+          });
           controller.abort(reason);
-          assert.strictEqual(await pending, reason);
-          await downloadsStopped();
-          assert.lengthOf(getEventListeners(controller.signal, 'abort'), 0, 'listeners');
+          assert.strictEqual(await getError(tokenizer.readToken(byteToken(1025))), reason, 'readToken');
+          assert.strictEqual(await getError(tokenizer.peekToken(byteToken(1025))), reason, 'peekToken');
+          await tokenizer.close();
         });
 
         it('cancels a pending read and the download, and rejects later reads', async () => {

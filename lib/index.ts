@@ -1,7 +1,7 @@
 import type { Readable } from 'node:stream';
 import type { GetObjectRequest } from '@aws-sdk/client-s3';
 import { tokenizer } from '@tokenizer/range';
-import { fromStream, type IRandomAccessTokenizer, type IReadChunkOptions, type ITokenizer } from 'strtok3';
+import { fromStream, type IRandomAccessTokenizer, type ITokenizer } from 'strtok3';
 import { type S3ChunkedTokenizerOptions, type S3TokenizerOptions, validateMaxBufferSize } from './options.js';
 import { S3Request, type S3RequestClient } from './s3-request.js';
 
@@ -73,19 +73,21 @@ function releaseOnClose(tokenizer: ITokenizer, release: () => void): ITokenizer 
 }
 
 /**
- * Reject reads with the reason of the abort signal, as the chunked tokenizer does.
- * All other read methods of the tokenizer use these two.
+ * Once aborted, reject reads with the reason of the abort signal, instead of any other error.
  */
 function rejectWithAbortReason(tokenizer: ITokenizer, abortSignal?: AbortSignal): void {
   if (!abortSignal) {
     return;
   }
-  for (const method of ['readBuffer', 'peekBuffer'] as const) {
-    const original = tokenizer[method].bind(tokenizer);
-    tokenizer[method] = async (buffer: Uint8Array, options?: IReadChunkOptions) => {
+  type ReadMethod = (...args: unknown[]) => Promise<unknown>;
+  const methods = tokenizer as unknown as Record<string, ReadMethod>;
+  // The other read methods use readBuffer and peekBuffer
+  for (const name of ['readBuffer', 'peekBuffer', 'readToken', 'peekToken'] satisfies (keyof ITokenizer)[]) {
+    const original = methods[name].bind(tokenizer);
+    methods[name] = async (...args) => {
       abortSignal.throwIfAborted();
       try {
-        return await original(buffer, options);
+        return await original(...args);
       } catch (error) {
         abortSignal.throwIfAborted();
         throw error;
@@ -108,11 +110,13 @@ export async function makeChunkedTokenizerFromS3(
 ): Promise<IRandomAccessTokenizer> {
   const { abortSignal, maxBufferSize, initialChunkSize, minimumChunkSize } = options;
   const s3request = new S3Request(s3, objRequest);
-  return tokenizer(s3request, {
+  const chunkedTokenizer = await tokenizer(s3request, {
     avoidHeadRequests: true,
     abortSignal,
     maxBufferSize,
     initialChunkSize,
     minimumChunkSize
   });
+  rejectWithAbortReason(chunkedTokenizer, abortSignal);
+  return chunkedTokenizer;
 }
