@@ -191,6 +191,11 @@ export class S3CompatibleServer {
 }
 
 function parseRange(range: string, totalSize: number): [number, number] | undefined {
+  const suffix = /^bytes=-(\d+)$/.exec(range.trim());
+  if (suffix) {
+    const length = Math.min(Number.parseInt(suffix[1], 10), totalSize);
+    return length > 0 ? [totalSize - length, totalSize - 1] : undefined;
+  }
   const match = /^bytes=(\d+)-(\d*)$/.exec(range.trim());
   if (!match) {
     return undefined;
