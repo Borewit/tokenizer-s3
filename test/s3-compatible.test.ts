@@ -120,6 +120,15 @@ describe('S3-compatible endpoint (offline)', { timeout: 10000 }, () => {
         await tokenizer.close();
       });
 
+      it('passes on a rejection without an error', async () => {
+        const s3: S3RequestClient = { send: () => Promise.reject(undefined) };
+        const result = await makeTokenizer(s3, objectRequest).then(
+          () => 'resolved',
+          error => error
+        );
+        assert.isUndefined(result);
+      });
+
       it('rejects when the range is refused, but the object is not empty', async () => {
         const invalidRange = Object.assign(new Error('Not satisfiable'), {
           name: 'InvalidRange',
