@@ -2,7 +2,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 
 export interface S3CompatibleObject {
-  data: Uint8Array;
+  /** Content, which may be generated on demand for an object too large to keep in memory. */
+  data: Pick<Uint8Array, 'length' | 'subarray'>;
   contentType?: string;
   etag?: string;
   versionId?: string;
@@ -39,6 +40,8 @@ export class S3CompatibleServer {
   public readonly bucket = 'test-bucket';
   /** Number of connections accepted, to verify connections are reused. */
   public connectionCount = 0;
+  /** Number of bytes of the bodies sent. */
+  public bytesSent = 0;
   /** Number of responses neither completed nor disconnected. */
   public openResponses = 0;
 
@@ -170,6 +173,7 @@ export class S3CompatibleServer {
       response.flushHeaders();
       response.write(Buffer.from(data.subarray(start, Math.max(start, stallFrom))));
     } else {
+      this.bytesSent += end - start;
       response.end(Buffer.from(data.subarray(start, end)));
     }
   }

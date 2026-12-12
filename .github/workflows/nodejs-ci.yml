@@ -131,10 +131,15 @@ jobs:
 
   s3-compatible:
 
-    # Runs against a Docker-hosted S3 mock; no AWS credentials are used.
+    # Runs against Docker-hosted S3 servers; no AWS credentials are used.
     runs-on: ubuntu-latest
     needs: build
     timeout-minutes: 10
+
+    strategy:
+      fail-fast: false
+      matrix:
+        server: [versitygw, rustfs]
 
     permissions:
       contents: read
@@ -158,5 +163,7 @@ jobs:
         with:
           name: build
 
-      - name: Run S3-compatible integration tests
+      - name: Run S3-compatible integration tests with ${{ matrix.server }}
         run: yarn run test:integration:s3
+        env:
+          S3_SERVER: ${{ matrix.server }}
