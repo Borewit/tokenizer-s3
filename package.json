@@ -11,7 +11,6 @@
   ],
   "scripts": {
     "clean": "del-cli 'lib/**/*.js' 'lib/**/*.js.map' 'lib/**/*.d.ts' 'test/**/*.js' 'test/**/*.js.map' 'coverage'",
-    "mocha": "mocha",
     "test": "yarn run build && yarn run lint && yarn run test:unit",
     "test:unit": "mocha",
     "test:integration": "mocha --config .mocharc.integration.json",
@@ -20,7 +19,7 @@
     "compile-test": "tsc -p test",
     "compile": "yarn run compile-lib && yarn run compile-test",
     "build": "yarn run clean && yarn run compile",
-    "eslint": "eslint lib test",
+    "typecheck": "tsc -p lib/tsconfig.json --noEmit && tsc -p test --noEmit",
     "lint:ts": "biome check",
     "lint:ts:fix": "biome check --write",
     "lint": "yarn run lint:ts",
