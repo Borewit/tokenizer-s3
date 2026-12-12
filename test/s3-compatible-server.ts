@@ -6,6 +6,8 @@ export interface S3CompatibleObject {
   contentType?: string;
   etag?: string;
   versionId?: string;
+  /** Additional headers of a response with the entire object, for example a checksum. */
+  headers?: Record<string, string>;
 }
 
 export interface RecordedRequest {
@@ -29,6 +31,8 @@ export interface S3CompatibleServerOptions {
 export class S3CompatibleServer {
   public readonly requests: RecordedRequest[] = [];
   public readonly bucket = 'test-bucket';
+  /** Number of connections accepted, to verify connections are reused. */
+  public connectionCount = 0;
 
   private readonly objects = new Map<string, S3CompatibleObject>();
   private readonly server: Server = createServer((request, response) => {
@@ -44,6 +48,9 @@ export class S3CompatibleServer {
   public async start(): Promise<string> {
     await new Promise<void>((resolve, reject) => {
       this.server.once('error', reject);
+      this.server.on('connection', () => {
+        this.connectionCount++;
+      });
       this.server.listen(0, '127.0.0.1', () => resolve());
     });
     const address = this.server.address() as AddressInfo;
@@ -114,7 +121,7 @@ export class S3CompatibleServer {
 
     const range = this.options.ignoreRange ? undefined : request.headers.range;
     if (range === undefined) {
-      response.writeHead(200, { ...headers, 'Content-Length': String(totalSize) });
+      response.writeHead(200, { ...headers, ...object.headers, 'Content-Length': String(totalSize) });
       response.end(method === 'HEAD' ? undefined : Buffer.from(object.data));
       return;
     }

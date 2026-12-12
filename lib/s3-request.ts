@@ -10,6 +10,15 @@ export interface S3RequestResponse {
   Body?: unknown;
 }
 
+/**
+ * Response of which the body has to be read entirely, or released.
+ */
+export interface S3OpenResponse {
+  response: S3RequestResponse;
+  /** Stop the download and free the connection. Can be called more than once, also after reading the body. */
+  release(): void;
+}
+
 export interface S3RequestClient {
   send(command: GetObjectCommand, options?: { abortSignal?: AbortSignal }): Promise<S3RequestResponse>;
 }
@@ -53,30 +62,74 @@ export class S3Request implements IRangeRequestClient {
   }
 
   public async getResponse(_method: string | undefined, range: ByteRangeRequest): Promise<IRangeRequestResponse> {
-    const response = await this.getRangedRequest(range);
-    const contentRange = parseContentRange(response.ContentRange as string);
+    const { response, release } = await this.getRangedRequest(range);
+    try {
+      const contentRange = parseContentRange(response.ContentRange as string);
+      // Read the body right away: an unread body keeps the connection occupied,
+      // and the range tokenizer does not read the body of its initial request.
+      const data = await this.buildArrayBuffer(response);
 
-    return {
-      size: contentRange?.instanceLength as number,
-      mimeType: response.ContentType,
-      contentRange,
-      acceptPartialRequests: true,
-      arrayBuffer: () => this.buildArrayBuffer(response)
-    };
+      return {
+        size: contentRange?.instanceLength as number,
+        mimeType: response.ContentType,
+        contentRange,
+        acceptPartialRequests: true,
+        arrayBuffer: () => Promise.resolve(data)
+      };
+    } finally {
+      release();
+    }
   }
 
   /**
    * Do a ranged request
    * @param range Range request
    */
-  public getRangedRequest(range: ByteRangeRequest) {
-    const rangedRequest: GetObjectRequest = {
+  public getRangedRequest(range: ByteRangeRequest): Promise<S3OpenResponse> {
+    return this.send({
       ...this.objRequest,
       Range: `bytes=${range[0]}-${range[1]}`
-    };
-    const command = new GetObjectCommand(rangedRequest);
+    });
+  }
 
-    return this.s3.send(command, { abortSignal: this.abortController.signal });
+  /**
+   * Request the object as specified by the caller
+   */
+  public getObject(): Promise<S3OpenResponse> {
+    return this.send(this.objRequest);
+  }
+
+  private async send(request: GetObjectRequest): Promise<S3OpenResponse> {
+    // Each request has its own controller, to release one response without aborting other requests
+    const controller = new AbortController();
+    const { signal } = this.abortController;
+    const abort = () => controller.abort();
+    if (signal.aborted) {
+      abort();
+    } else {
+      signal.addEventListener('abort', abort, { once: true });
+    }
+
+    let response: S3RequestResponse | undefined;
+    const release = () => {
+      signal.removeEventListener('abort', abort);
+      const body = response?.Body instanceof Readable ? response.Body : undefined;
+      if (body?.readableEnded) {
+        return; // Read entirely: leave the connection open for the next request
+      }
+      // Destroying the body is not sufficient: the AWS SDK may have wrapped the stream of the connection,
+      // to validate a checksum. Aborting the request does release the connection.
+      abort();
+      body?.destroy();
+    };
+
+    try {
+      response = await this.s3.send(new GetObjectCommand(request), { abortSignal: controller.signal });
+      return { response, release };
+    } catch (error) {
+      release();
+      throw error;
+    }
   }
 
   abort(): void {

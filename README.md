@@ -96,6 +96,21 @@ Reads from the S3 as a stream.
   A Promise that resolves to an instance of `ITokenizer`.
   This tokenizer can be used to extract metadata from the specified media file in the S3 object.
 
+### Closing the tokenizer
+
+Call `close()` when you are finished with a tokenizer, also when you did not read the entire object.
+This stops the download and frees the connection of the S3 client.
+The S3 client itself is not closed, so it can be used for other requests.
+
+```js
+const tokenizer = await makeStreamingTokenizerFromS3(s3, objRequest);
+try {
+  // Read from the tokenizer
+} finally {
+  await tokenizer.close();
+}
+```
+
 ## Compatibility
 
 Module: version [0.3.0](https://github.com/Borewit/tokenizer-s3/releases/tag/v0.3.0) migrated from [CommonJS](https://en.wikipedia.org/wiki/CommonJS) to [pure ECMAScript Module (ESM)](https://gist.github.com/sindresorhus/a39789f98801d908bbc7ff3ecc99d99c).
