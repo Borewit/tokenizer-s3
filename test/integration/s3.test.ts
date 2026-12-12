@@ -3,7 +3,7 @@ import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
 import { assert } from 'chai';
 import { type FileTypeResult, fileTypeFromTokenizer } from 'file-type';
 import { parseFromTokenizer as mmParseFromTokenizer } from 'music-metadata';
-import type { IRandomAccessTokenizer, ITokenizer } from 'strtok3';
+import { type ITokenizer, isRandomAccessTokenizer } from 'strtok3';
 import { makeChunkedTokenizerFromS3, makeStreamingTokenizerFromS3 } from '../../lib/index.js';
 
 const fileKeys = {
@@ -156,7 +156,9 @@ describe('S3 Tokenizer', function () {
         throw new Error('tokenizer.fileInfo.size expected');
       }
       assert.strictEqual(tokenizer.position, 0);
-      assert.isTrue(tokenizer.supportsRandomAccess(), 'Random access file should be enabled');
+      if (!isRandomAccessTokenizer(tokenizer)) {
+        throw new Error('Random access should be enabled');
+      }
       const textDecoder = new TextDecoder('utf-8');
       const id3v1HeaderSize = 128;
       const id3v1Header = new Uint8Array(id3v1HeaderSize);
@@ -164,7 +166,7 @@ describe('S3 Tokenizer', function () {
       const id3v1Tag = textDecoder.decode(id3v1Header.subarray(0, 3));
       assert.strictEqual(id3v1Tag, 'TAG');
       assert.strictEqual(tokenizer.position, fileSize, 'Tokenizer position should be at the end of the file');
-      (tokenizer as IRandomAccessTokenizer).setPosition(0);
+      tokenizer.setPosition(0);
       assert.strictEqual(tokenizer.position, 0, 'Tokenizer position should be at the beginning of the file');
 
       const id3v2Header = new Uint8Array(3);

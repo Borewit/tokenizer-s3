@@ -1543,13 +1543,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tokenizer/range@npm:^0.13.1":
-  version: 0.13.1
-  resolution: "@tokenizer/range@npm:0.13.1"
+"@tokenizer/range@npm:^0.15.0":
+  version: 0.15.0
+  resolution: "@tokenizer/range@npm:0.15.0"
   dependencies:
     debug: "npm:^4.4.3"
-    strtok3: "npm:^10.3.4"
-  checksum: 10c0/b8bb1359eb3eaa763a908a958a6fcb0088443745eff352877f56b5d691bfe8520d81aacb114d433b6b42af2135b33bea6eb02d7ac04753b0f27ece3e1738081e
+    strtok3: "npm:^10.6.3"
+  checksum: 10c0/a85644e2096ec23b544b18868495dfd4487697203859c35be8ac7ac0617ce10bad4b5abebc12b6b34465a5544f09300f96d3e2a09ed1b38d8b49029765312b72
   languageName: node
   linkType: hard
 
@@ -1560,7 +1560,7 @@ __metadata:
     "@aws-sdk/client-s3": "npm:^3.1041.0"
     "@aws-sdk/credential-providers": "npm:^3.1041.0"
     "@biomejs/biome": "npm:2.6.3"
-    "@tokenizer/range": "npm:^0.13.1"
+    "@tokenizer/range": "npm:^0.15.0"
     "@tokenizer/token": "npm:^0.3.0"
     "@types/chai": "npm:^5.2.3"
     "@types/mocha": "npm:^10.0.10"
@@ -1570,7 +1570,7 @@ __metadata:
     file-type: "npm:^21.3.4"
     mocha: "npm:^11.7.5"
     music-metadata: "npm:^11.12.3"
-    strtok3: "npm:^10.3.5"
+    strtok3: "npm:^10.8.0"
     typescript: "npm:^7.0.2"
   peerDependencies:
     "@aws-sdk/client-s3": ">=3.0.0 <4.0.0"
@@ -2706,21 +2706,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"strtok3@npm:^10.3.4":
-  version: 10.3.4
-  resolution: "strtok3@npm:10.3.4"
+"strtok3@npm:^10.3.4, strtok3@npm:^10.6.3, strtok3@npm:^10.8.0":
+  version: 10.8.0
+  resolution: "strtok3@npm:10.8.0"
   dependencies:
     "@tokenizer/token": "npm:^0.3.0"
-  checksum: 10c0/277ab69e417f4545e364ffaf9d560c991f531045dbace32d77b5c822cccd76a608b782785a2c60595274288d4d32dced184a5c21dc20348791da697127dc69a8
-  languageName: node
-  linkType: hard
-
-"strtok3@npm:^10.3.5":
-  version: 10.3.5
-  resolution: "strtok3@npm:10.3.5"
-  dependencies:
-    "@tokenizer/token": "npm:^0.3.0"
-  checksum: 10c0/8d2477b239054c9f1f5b14a65d531147ca158ab9887fdc2d0938e77b7ec8891fb683b58254c7643afd5d98a421a59207534d491762b111f58c795071ecbe9fd1
+  checksum: 10c0/a29d06bba72f96208a4ea79e1feb0e4d45d8c1796ae4f108d1d3e8f3453d56cfd4a9fc25e9624fe335b6670ef00dd2e3907121f61030b6145d59f26792e2502a
   languageName: node
   linkType: hard
 

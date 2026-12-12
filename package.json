@@ -60,8 +60,8 @@
     "url": "https://github.com/Borewit/tokenizer-s3/issues"
   },
   "dependencies": {
-    "@tokenizer/range": "^0.13.1",
-    "strtok3": "^10.3.5"
+    "@tokenizer/range": "^0.15.0",
+    "strtok3": "^10.8.0"
   },
   "peerDependencies": {
     "@aws-sdk/client-s3": ">=3.0.0 <4.0.0",
