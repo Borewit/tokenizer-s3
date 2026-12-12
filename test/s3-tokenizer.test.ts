@@ -55,7 +55,7 @@ describe('S3 tokenizer (offline)', () => {
         assert.strictEqual(tokenizer.fileInfo.size, size, 'fileInfo.size');
         assert.isTrue(tokenizer.supportsRandomAccess(), 'supportsRandomAccess');
         assert.lengthOf(s3.requests, 1, 'initial request count');
-        assert.strictEqual(s3.requests[0].Range, 'bytes=0-4096', 'initial chunk range');
+        assert.strictEqual(s3.requests[0].Range, 'bytes=0-4095', 'initial chunk range');
       } finally {
         await tokenizer.close();
       }
