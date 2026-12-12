@@ -8,13 +8,13 @@ updates:
     open-pull-requests-limit: 15
     labels:
       - dependencies
-    target-branch: master
     versioning-strategy: increase
     ignore:
       - dependency-name: "@aws-sdk/client-s3"
         update-types: ["version-update:semver-patch"]
     groups:
       # Without this group, GitHub combines security updates in a group named after the ecosystem: "npm_and_yarn"
+      # Do not set target-branch: these options would no longer apply to security updates
       security:
         applies-to: security-updates
         patterns:
