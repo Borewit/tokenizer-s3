@@ -1,6 +1,6 @@
 import type { Readable } from 'node:stream';
-import { GetObjectCommand, type GetObjectRequest } from '@aws-sdk/client-s3';
-import { parseContentRange, tokenizer } from '@tokenizer/range';
+import type { GetObjectRequest } from '@aws-sdk/client-s3';
+import { tokenizer } from '@tokenizer/range';
 import { fromStream, type IRandomAccessTokenizer, type ITokenizer } from 'strtok3';
 import { S3Request, type S3RequestClient } from './s3-request.js';
 
@@ -15,15 +15,38 @@ export async function makeStreamingTokenizerFromS3(
   objRequest: GetObjectRequest
 ): Promise<ITokenizer> {
   const s3request = new S3Request(s3, objRequest);
-  const info = await s3request.getRangedRequest([0, 0]);
-  const contentRange = parseContentRange(info.ContentRange as string);
-  const output = await s3.send(new GetObjectCommand(objRequest));
-  return fromStream(output.Body as Readable, {
-    fileInfo: {
-      mimeType: info.ContentType,
-      size: contentRange.instanceLength
-    }
-  });
+  const info = await s3request.getResponse('GET', [0, 0]);
+  const { response, release } = await s3request.getObject();
+  try {
+    const tokenizer = await fromStream(response.Body as Readable, {
+      fileInfo: {
+        mimeType: info.mimeType,
+        size: info.size
+      }
+    });
+    return releaseOnClose(tokenizer, release);
+  } catch (error) {
+    release();
+    throw error;
+  }
+}
+
+/**
+ * Release the S3 response when the tokenizer is closed or aborted.
+ * The tokenizer does not destroy the stream it reads from, and the caller has no access to it.
+ */
+function releaseOnClose(tokenizer: ITokenizer, release: () => void): ITokenizer {
+  for (const method of ['close', 'abort'] as const) {
+    const original = tokenizer[method].bind(tokenizer);
+    tokenizer[method] = async () => {
+      try {
+        await original();
+      } finally {
+        release();
+      }
+    };
+  }
+  return tokenizer;
 }
 
 /**
