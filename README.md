@@ -200,7 +200,14 @@ const tokenizer = await makeChunkedTokenizerFromS3(s3, {
 Cloudflare documents this client configuration for R2 in its [AWS SDK v3 example](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-js-v3/).
 That example shows SDK feasibility; it does not by itself establish this tokenizer's compatibility with a given provider.
 
-Verified against the in-repo HTTP stub and a Docker-hosted [`adobe/s3mock`](https://github.com/adobe/S3Mock) container (pinned to `5.2.3`), not against hosted providers:
+Changes are tested with Amazon S3, and with these S3 servers, which validate the signature of requests:
+
+| Server | Version |
+| --- | --- |
+| [VersityGW](https://github.com/versity/versitygw) | 1.12.0 |
+| [RustFS](https://github.com/rustfs/rustfs) | 1.0.7 |
+
+Other hosted providers are not tested. Verified behaviour:
 
 | Behaviour | Status |
 | --- | --- |
@@ -214,8 +221,10 @@ Verified against the in-repo HTTP stub and a Docker-hosted [`adobe/s3mock`](http
 | Endpoints that ignore `Range` | Not supported; initialization fails |
 | Browser/Workers response bodies | Not supported; a Node.js `Readable` body is required |
 
-The Docker-backed suite runs with `yarn run test:integration:s3`, starts and removes its own container, and skips when Docker is unavailable.
-Set `S3_ENDPOINT` to run the same tests against an already running S3-compatible service instead; the tests create and delete their own bucket.
+The Docker-backed suite runs with `yarn run test:integration:s3`, starts and removes its own containers, and skips when Docker is unavailable.
+Set `S3_SERVER` to `versitygw` or `rustfs` to test a single server.
+Set `S3_ENDPOINT`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` to run the same tests against an already running S3-compatible service instead;
+the tests create and delete their own bucket.
 
 Do not assume universal compatibility: record the provider, client version and addressing style when reporting behaviour on a specific service.
 

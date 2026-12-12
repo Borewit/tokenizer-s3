@@ -1,7 +1,6 @@
 import { type GetObjectRequest, S3Client } from '@aws-sdk/client-s3';
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
 import { assert } from 'chai';
-import { type FileTypeResult, fileTypeFromTokenizer } from 'file-type';
 import { parseFromTokenizer as mmParseFromTokenizer } from 'music-metadata';
 import { type ITokenizer, isRandomAccessTokenizer } from 'strtok3';
 import { makeChunkedTokenizerFromS3, makeStreamingTokenizerFromS3 } from '../../lib/index.js';
@@ -11,9 +10,7 @@ const fileKeys = {
     'Various Artists - 2008 - netBloc Vol 13 (color in a world of monochrome) {BSCOMP0013} [MP3-V0]/01 - Nils Hoffmann - Sweet Man Like Me.mp3',
   solidGround:
     'Various Artists - 2008 - netBloc Vol 13 (color in a world of monochrome) {BSCOMP0013} [MP3-V0]/02 - Poxfil - Solid Ground.mp3',
-  secretGarden: 'movies/lg-uhd-secret-garden.mkv',
-  hisenseTibet: 'movies/hisense-tibet-uhd.mkv',
-  smallPdf: 'file-type/small.pdf'
+  hisenseTibet: 'movies/hisense-tibet-uhd.mkv'
 };
 
 const s3 = new S3Client({
@@ -52,7 +49,10 @@ async function withS3Tokenizer<T>(
   }
 }
 
-describe('S3 Tokenizer', function () {
+/**
+ * Compatibility with Amazon S3 itself, everything else is covered by the offline and Docker suites
+ */
+describe('Amazon S3', function () {
   this.timeout(20000);
 
   describe('initialize tokenizer.fileInfo', () => {
@@ -73,66 +73,7 @@ describe('S3 Tokenizer', function () {
     });
   });
 
-  describe('Determine file-type on S3', () => {
-    async function determineFileType(key: string): Promise<FileTypeResult> {
-      return withS3Tokenizer(key, true, async tokenizer => {
-        const fileType = await fileTypeFromTokenizer(tokenizer);
-        if (!fileType) {
-          throw new Error(`Unable to determine file type of ${key}`);
-        }
-        return fileType;
-      });
-    }
-
-    it('from 8MB MP3 file', async () => {
-      const fileType = await determineFileType(fileKeys.sweetManLineMe);
-      assert.isDefined(fileType, 'determine file-type');
-      assert.strictEqual(fileType.mime, 'audio/mpeg', 'fileType.mime');
-    });
-
-    it('from 1 GB Matroska file', async () => {
-      const fileType = await determineFileType(fileKeys.secretGarden);
-      assert.isDefined(fileType, 'determine file-type');
-      assert.strictEqual(fileType.mime, 'video/matroska', 'fileType.mime');
-    });
-
-    it('from 2.5 GB Matroska file', async () => {
-      const fileType = await determineFileType(fileKeys.hisenseTibet);
-      assert.isDefined(fileType, 'determine file-type');
-      assert.strictEqual(fileType.mime, 'video/matroska', 'fileType.mime');
-    });
-
-    it('should parse a very small PDF file', async () => {
-      const fileType = await determineFileType(fileKeys.smallPdf);
-      assert.isDefined(fileType, 'determine file-type');
-      assert.strictEqual(fileType.mime, 'application/pdf', 'fileType.mime');
-    });
-  });
-
   describe('Read music-metadata on S3', () => {
-    it('from 8MB MP3 file', async () => {
-      const metadata = await withS3Tokenizer(fileKeys.sweetManLineMe, true, async tokenizer =>
-        mmParseFromTokenizer(tokenizer)
-      );
-      assert.isDefined(metadata, 'determine file-type');
-      assert.strictEqual(metadata.format.container, 'MPEG', 'fileType.mime');
-    });
-
-    it('from 1 GB Matroska file', async () => {
-      const metadata = await withS3Tokenizer(fileKeys.secretGarden, true, async tokenizer =>
-        mmParseFromTokenizer(tokenizer, { mkvUseIndex: true })
-      );
-      assert.isDefined(metadata, 'determine file-type');
-      assert.strictEqual(metadata.format.container, 'EBML/matroska', 'fileType.mime');
-      assert.strictEqual(metadata.format.codec, 'AC3', 'format.codec');
-      assert.strictEqual(metadata.format.sampleRate, 48000, 'metadata.format.sampleRate');
-      const duration = metadata.format.duration;
-      if (duration === undefined) {
-        throw new Error('metadata.format.duration expected');
-      }
-      assert.approximately(duration, 184.69, 0.01, 'metadata.format.duration');
-    });
-
     it('from 2.5 GB Matroska file', async () => {
       const metadata = await withS3Tokenizer(fileKeys.hisenseTibet, true, async tokenizer =>
         mmParseFromTokenizer(tokenizer, { mkvUseIndex: true })
@@ -148,6 +89,19 @@ describe('S3 Tokenizer', function () {
       assert.approximately(duration, 215.68, 0.01, 'metadata.format.duration');
     });
   });
+
+  for (const chunked of [true, false]) {
+    it(`rejects a missing object, ${chunked ? 'chunked' : 'streaming'}`, async () => {
+      let error: unknown;
+      try {
+        await withS3Tokenizer('does-not-exist', chunked, async () => undefined);
+      } catch (err) {
+        error = err;
+      }
+      // Without permission to list the bucket, S3 does not tell the object is missing
+      assert.include(['NoSuchKey', 'AccessDenied'], (error as Error | undefined)?.name);
+    });
+  }
 
   it('Random-access-read', async () => {
     await withS3Tokenizer(fileKeys.solidGround, true, async tokenizer => {

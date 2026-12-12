@@ -11,129 +11,171 @@ import {
 import { assert } from 'chai';
 import { fileTypeFromTokenizer } from 'file-type';
 import { parseFromTokenizer } from 'music-metadata';
+import type { ITokenizer } from 'strtok3';
 import { makeChunkedTokenizerFromS3, makeStreamingTokenizerFromS3 } from '../../lib/index.js';
-import { type S3TestEnvironment, startS3Mock } from './s3mock.js';
+import { getServerNames, type S3TestEnvironment, startS3Server } from './s3-server.js';
 
 const fixturePath = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixture', 'silence.wav');
 const bucket = `tokenizer-s3-${process.pid}`;
 const key = 'audio/silence.wav';
 
-describe('S3-compatible endpoint (Docker)', function () {
-  this.timeout(120_000);
+async function getError(promise: Promise<ITokenizer>): Promise<Error> {
+  let tokenizer: ITokenizer;
+  try {
+    tokenizer = await promise;
+  } catch (error) {
+    return error as Error;
+  }
+  await tokenizer.close();
+  throw new Error('Expected a rejection');
+}
 
-  let environment: S3TestEnvironment | undefined;
-  let client: S3Client;
-  let wav: Uint8Array;
+for (const serverName of getServerNames()) {
+  describe(`S3-compatible endpoint: ${serverName}`, function () {
+    this.timeout(120_000);
 
-  before(async function () {
-    environment = await startS3Mock();
-    if (!environment) {
-      console.warn('Skipping Docker S3 tests: Docker is not available and S3_ENDPOINT is not set');
-      this.skip();
+    let environment: S3TestEnvironment | undefined;
+    let client: S3Client;
+    let wav: Uint8Array;
+
+    function createClient(secretAccessKey: string): S3Client {
+      if (!environment) {
+        throw new Error('S3 server is not started');
+      }
+      const { endpoint, credentials } = environment;
+      return new S3Client({
+        region: 'us-east-1',
+        endpoint,
+        forcePathStyle: true,
+        credentials: { accessKeyId: credentials.accessKeyId, secretAccessKey }
+      });
     }
 
-    wav = new Uint8Array(await readFile(fixturePath));
-    client = new S3Client({
-      region: 'us-east-1',
-      endpoint: environment.endpoint,
-      forcePathStyle: true,
-      credentials: { accessKeyId: 'test', secretAccessKey: 'test' }
+    before(async function () {
+      environment = await startS3Server(serverName);
+      if (!environment) {
+        console.warn('Skipping Docker S3 tests: Docker is not available and S3_ENDPOINT is not set');
+        this.skip();
+      }
+
+      wav = new Uint8Array(await readFile(fixturePath));
+      client = createClient(environment.credentials.secretAccessKey);
+
+      try {
+        await client.send(new CreateBucketCommand({ Bucket: bucket }));
+      } catch (error) {
+        const code = (error as Error).name;
+        if (code !== 'BucketAlreadyOwnedByYou' && code !== 'BucketAlreadyExists') {
+          throw error;
+        }
+      }
+
+      await client.send(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          Body: wav,
+          ContentType: 'audio/x-wav'
+        })
+      );
     });
 
-    try {
-      await client.send(new CreateBucketCommand({ Bucket: bucket }));
-    } catch (error) {
-      const code = (error as Error).name;
-      if (code !== 'BucketAlreadyOwnedByYou' && code !== 'BucketAlreadyExists') {
-        throw error;
+    after(async () => {
+      if (!environment) {
+        return;
       }
-    }
+      if (client) {
+        await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key })).catch(() => undefined);
+        await client.send(new DeleteBucketCommand({ Bucket: bucket })).catch(() => undefined);
+        client.destroy();
+      }
+      await environment.stop();
+    });
 
-    await client.send(
-      new PutObjectCommand({
-        Bucket: bucket,
-        Key: key,
-        Body: wav,
-        ContentType: 'audio/x-wav'
-      })
-    );
-  });
+    it('initializes a chunked tokenizer with the object size and MIME-type', async () => {
+      const tokenizer = await makeChunkedTokenizerFromS3(client, { Bucket: bucket, Key: key });
+      try {
+        assert.strictEqual(tokenizer.fileInfo.size, wav.length, 'fileInfo.size');
+        assert.strictEqual(tokenizer.fileInfo.mimeType, 'audio/x-wav', 'fileInfo.mimeType');
+        assert.isTrue(tokenizer.supportsRandomAccess(), 'supportsRandomAccess');
+      } finally {
+        await tokenizer.close();
+      }
+    });
 
-  after(async () => {
-    if (!environment) {
-      return;
-    }
-    if (client) {
-      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key })).catch(() => undefined);
-      await client.send(new DeleteBucketCommand({ Bucket: bucket })).catch(() => undefined);
-      client.destroy();
-    }
-    await environment.stop();
-  });
+    it('detects the file type from a ranged read', async () => {
+      const tokenizer = await makeChunkedTokenizerFromS3(client, { Bucket: bucket, Key: key });
+      const fileType = await fileTypeFromTokenizer(tokenizer);
+      assert.strictEqual(fileType?.mime, 'audio/wav', 'fileType.mime');
+    });
 
-  it('initializes a chunked tokenizer with the object size and MIME-type', async () => {
-    const tokenizer = await makeChunkedTokenizerFromS3(client, { Bucket: bucket, Key: key });
-    try {
-      assert.strictEqual(tokenizer.fileInfo.size, wav.length, 'fileInfo.size');
-      assert.strictEqual(tokenizer.fileInfo.mimeType, 'audio/x-wav', 'fileInfo.mimeType');
-      assert.isTrue(tokenizer.supportsRandomAccess(), 'supportsRandomAccess');
-    } finally {
-      await tokenizer.close();
+    it('parses metadata from a ranged read', async () => {
+      const tokenizer = await makeChunkedTokenizerFromS3(client, { Bucket: bucket, Key: key });
+      try {
+        const metadata = await parseFromTokenizer(tokenizer);
+        assert.strictEqual(metadata.format.container, 'WAVE', 'format.container');
+        assert.strictEqual(metadata.format.sampleRate, 8000, 'format.sampleRate');
+        assert.strictEqual(metadata.format.numberOfChannels, 1, 'format.numberOfChannels');
+        assert.approximately(metadata.format.duration ?? 0, 1, 0.01, 'format.duration');
+      } finally {
+        await tokenizer.close();
+      }
+    });
+
+    it('reads random-access ranges beyond the initial chunk', async () => {
+      const tokenizer = await makeChunkedTokenizerFromS3(client, { Bucket: bucket, Key: key });
+      try {
+        const start = wav.length - 12;
+        const tail = new Uint8Array(12);
+        await tokenizer.readBuffer(tail, { position: start });
+        assert.deepEqual(Array.from(tail), Array.from(wav.subarray(start)), 'tail bytes');
+        assert.strictEqual(tokenizer.position, wav.length, 'tokenizer position');
+      } finally {
+        await tokenizer.close();
+      }
+    });
+
+    it('reads a streamed object', async () => {
+      const tokenizer = await makeStreamingTokenizerFromS3(client, { Bucket: bucket, Key: key });
+      try {
+        assert.strictEqual(tokenizer.fileInfo.size, wav.length, 'fileInfo.size');
+        const header = new Uint8Array(12);
+        await tokenizer.readBuffer(header);
+        assert.deepEqual(Array.from(header), Array.from(wav.subarray(0, 12)), 'RIFF header');
+      } finally {
+        await tokenizer.close();
+      }
+    });
+
+    it('reads a part of a streamed object', async () => {
+      const tokenizer = await makeStreamingTokenizerFromS3(client, { Bucket: bucket, Key: key, Range: 'bytes=8-11' });
+      try {
+        assert.strictEqual(tokenizer.fileInfo.size, 4, 'fileInfo.size');
+        const part = new Uint8Array(4);
+        await tokenizer.readBuffer(part);
+        assert.strictEqual(new TextDecoder().decode(part), 'WAVE');
+      } finally {
+        await tokenizer.close();
+      }
+    });
+
+    for (const makeTokenizer of [makeChunkedTokenizerFromS3, makeStreamingTokenizerFromS3]) {
+      describe(`errors of ${makeTokenizer.name}`, () => {
+        it('rejects a missing object', async () => {
+          const error = await getError(makeTokenizer(client, { Bucket: bucket, Key: 'audio/missing.wav' }));
+          assert.strictEqual(error.name, 'NoSuchKey');
+        });
+
+        it('rejects a wrong secret', async () => {
+          const unauthorized = createClient('not-the-secret');
+          try {
+            const error = await getError(makeTokenizer(unauthorized, { Bucket: bucket, Key: key }));
+            assert.strictEqual(error.name, 'SignatureDoesNotMatch');
+          } finally {
+            unauthorized.destroy();
+          }
+        });
+      });
     }
   });
-
-  it('detects the file type from a ranged read', async () => {
-    const tokenizer = await makeChunkedTokenizerFromS3(client, { Bucket: bucket, Key: key });
-    const fileType = await fileTypeFromTokenizer(tokenizer);
-    assert.strictEqual(fileType?.mime, 'audio/wav', 'fileType.mime');
-  });
-
-  it('parses metadata from a ranged read', async () => {
-    const tokenizer = await makeChunkedTokenizerFromS3(client, { Bucket: bucket, Key: key });
-    try {
-      const metadata = await parseFromTokenizer(tokenizer);
-      assert.strictEqual(metadata.format.container, 'WAVE', 'format.container');
-      assert.strictEqual(metadata.format.sampleRate, 8000, 'format.sampleRate');
-      assert.strictEqual(metadata.format.numberOfChannels, 1, 'format.numberOfChannels');
-      assert.approximately(metadata.format.duration ?? 0, 1, 0.01, 'format.duration');
-    } finally {
-      await tokenizer.close();
-    }
-  });
-
-  it('reads random-access ranges beyond the initial chunk', async () => {
-    const tokenizer = await makeChunkedTokenizerFromS3(client, { Bucket: bucket, Key: key });
-    try {
-      const start = wav.length - 12;
-      const tail = new Uint8Array(12);
-      await tokenizer.readBuffer(tail, { position: start });
-      assert.deepEqual(Array.from(tail), Array.from(wav.subarray(start)), 'tail bytes');
-      assert.strictEqual(tokenizer.position, wav.length, 'tokenizer position');
-    } finally {
-      await tokenizer.close();
-    }
-  });
-
-  it('reads a streamed object', async () => {
-    const tokenizer = await makeStreamingTokenizerFromS3(client, { Bucket: bucket, Key: key });
-    try {
-      assert.strictEqual(tokenizer.fileInfo.size, wav.length, 'fileInfo.size');
-      const header = new Uint8Array(12);
-      await tokenizer.readBuffer(header);
-      assert.deepEqual(Array.from(header), Array.from(wav.subarray(0, 12)), 'RIFF header');
-    } finally {
-      await tokenizer.close();
-    }
-  });
-
-  it('rejects a missing object', async () => {
-    let error: unknown;
-    try {
-      const tokenizer = await makeChunkedTokenizerFromS3(client, { Bucket: bucket, Key: 'audio/missing.wav' });
-      await tokenizer.close();
-    } catch (err) {
-      error = err;
-    }
-    assert.instanceOf(error, Error, 'missing object is rejected');
-  });
-});
+}
