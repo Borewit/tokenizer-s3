@@ -1,6 +1,6 @@
 import { type GetObjectRequest, S3Client } from '@aws-sdk/client-s3';
-import { assert } from 'chai';
 import type { ITokenizer } from 'strtok3';
+import { afterEach, assert, describe, it } from 'vitest';
 import { makeChunkedTokenizerFromS3, makeStreamingTokenizerFromS3 } from '../lib/index.js';
 import type { S3RequestClient } from '../lib/s3-request.js';
 import { S3CompatibleServer } from './s3-compatible-server.js';
@@ -10,10 +10,8 @@ const size = 16 * 1024 * 1024;
 const maxSockets = 2;
 const repeat = 3 * maxSockets;
 
-describe('Release S3 connections', function () {
-  // Without a free connection, the client waits until this timeout
-  this.timeout(5000);
-
+// Without a free connection, the client waits until this timeout
+describe('Release S3 connections', { timeout: 5000 }, () => {
   let server: S3CompatibleServer;
   let client: S3Client;
 

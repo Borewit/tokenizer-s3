@@ -12,9 +12,9 @@
   "scripts": {
     "clean": "del-cli 'lib/**/*.js' 'lib/**/*.js.map' 'lib/**/*.d.ts' 'test/**/*.js' 'test/**/*.js.map' 'coverage'",
     "test": "yarn run build && yarn run lint && yarn run test:unit",
-    "test:unit": "mocha",
-    "test:integration": "mocha --config .mocharc.integration.json",
-    "test:integration:s3": "mocha --config .mocharc.integration-s3.json",
+    "test:unit": "vitest run --exclude 'test/integration/**'",
+    "test:integration": "vitest run test/integration/s3.test.js",
+    "test:integration:s3": "vitest run test/integration/s3-compatible.test.js",
     "compile-lib": "tsc -p lib/tsconfig.json",
     "compile-test": "tsc -p test",
     "compile": "yarn run compile-lib && yarn run compile-test",
@@ -72,15 +72,13 @@
     "@aws-sdk/credential-providers": "^3.1041.0",
     "@biomejs/biome": "2.6.10",
     "@tokenizer/token": "^0.3.0",
-    "@types/chai": "^5.2.3",
-    "@types/mocha": "^10.0.10",
     "@types/node": "^25.6.0",
-    "chai": "^6.2.2",
     "del-cli": "^7.0.0",
     "file-type": "^21.3.4",
-    "mocha": "^11.7.5",
     "music-metadata": "^13.2.1",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "5.1.2"
   },
   "packageManager": "yarn@4.19.0"
 }

@@ -2,9 +2,9 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { type GetObjectRequest, S3Client } from '@aws-sdk/client-s3';
-import { assert } from 'chai';
 import { fileTypeFromTokenizer } from 'file-type';
 import { parseFromTokenizer } from 'music-metadata';
+import { afterAll, assert, beforeAll, describe, it } from 'vitest';
 import { makeChunkedTokenizerFromS3, makeStreamingTokenizerFromS3 } from '../lib/index.js';
 import { S3CompatibleServer } from './s3-compatible-server.js';
 
@@ -13,15 +13,13 @@ const etag = '"abc123"';
 const versionId = 'v1';
 const fixturePath = join(dirname(fileURLToPath(import.meta.url)), 'fixture', 'silence.wav');
 
-describe('S3-compatible endpoint (offline)', function () {
-  this.timeout(10000);
-
+describe('S3-compatible endpoint (offline)', { timeout: 10000 }, () => {
   let server: S3CompatibleServer;
   let endpoint: string;
   let client: S3Client;
   let wav: Uint8Array;
 
-  before(async () => {
+  beforeAll(async () => {
     wav = new Uint8Array(await readFile(fixturePath));
     server = new S3CompatibleServer();
     server.addObject(key, { data: wav, contentType: 'audio/x-wav', etag, versionId });
@@ -34,7 +32,7 @@ describe('S3-compatible endpoint (offline)', function () {
     });
   });
 
-  after(async () => {
+  afterAll(async () => {
     client.destroy();
     await server.stop();
   });

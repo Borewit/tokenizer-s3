@@ -8,12 +8,12 @@ import {
   PutObjectCommand,
   S3Client
 } from '@aws-sdk/client-s3';
-import { assert } from 'chai';
 import { fileTypeFromTokenizer } from 'file-type';
 import { parseFromTokenizer } from 'music-metadata';
 import type { ITokenizer } from 'strtok3';
+import { afterAll, assert, beforeAll, describe, it } from 'vitest';
 import { makeChunkedTokenizerFromS3, makeStreamingTokenizerFromS3 } from '../../lib/index.js';
-import { getServerNames, type S3TestEnvironment, startS3Server } from './s3-server.js';
+import { getServerNames, isS3ServerAvailable, type S3TestEnvironment, startS3Server } from './s3-server.js';
 
 const fixturePath = join(dirname(fileURLToPath(import.meta.url)), '..', 'fixture', 'silence.wav');
 const bucket = `tokenizer-s3-${process.pid}`;
@@ -30,10 +30,13 @@ async function getError(promise: Promise<ITokenizer>): Promise<Error> {
   throw new Error('Expected a rejection');
 }
 
-for (const serverName of getServerNames()) {
-  describe(`S3-compatible endpoint: ${serverName}`, function () {
-    this.timeout(120_000);
+const available = await isS3ServerAvailable();
+if (!available) {
+  console.warn('Skipping Docker S3 tests: Docker is not available and S3_ENDPOINT is not set');
+}
 
+for (const serverName of getServerNames()) {
+  describe.skipIf(!available)(`S3-compatible endpoint: ${serverName}`, () => {
     let environment: S3TestEnvironment | undefined;
     let client: S3Client;
     let wav: Uint8Array;
@@ -51,12 +54,8 @@ for (const serverName of getServerNames()) {
       });
     }
 
-    before(async function () {
+    beforeAll(async () => {
       environment = await startS3Server(serverName);
-      if (!environment) {
-        console.warn('Skipping Docker S3 tests: Docker is not available and S3_ENDPOINT is not set');
-        this.skip();
-      }
 
       wav = new Uint8Array(await readFile(fixturePath));
       client = createClient(environment.credentials.secretAccessKey);
@@ -78,9 +77,9 @@ for (const serverName of getServerNames()) {
           ContentType: 'audio/x-wav'
         })
       );
-    });
+    }, 120_000); // Including the download of the image
 
-    after(async () => {
+    afterAll(async () => {
       if (!environment) {
         return;
       }

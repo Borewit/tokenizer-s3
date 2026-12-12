@@ -72,26 +72,31 @@ export function getServerNames(): string[] {
 }
 
 /**
- * Start a Docker-hosted S3 server, or reuse the running server at `S3_ENDPOINT`.
- *
- * Returns `undefined` when Docker is not available, so callers can skip instead of failing a developer machine
- * without Docker. On CI that is an error, as the job would otherwise pass without testing anything.
+ * Check if the tests can run, so they can be skipped instead of failing a developer machine without Docker.
+ * On CI a missing Docker is an error, as the job would otherwise pass without testing anything.
  */
-export async function startS3Server(name: string): Promise<S3TestEnvironment | undefined> {
-  const { S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY, CI } = process.env;
+export async function isS3ServerAvailable(): Promise<boolean> {
+  const { S3_ENDPOINT, CI } = process.env;
+  if (S3_ENDPOINT || (await isDockerAvailable())) {
+    return true;
+  }
+  if (CI) {
+    throw new Error('Docker is required to run the S3-compatible tests');
+  }
+  return false;
+}
+
+/**
+ * Start a Docker-hosted S3 server, or reuse the running server at `S3_ENDPOINT`.
+ */
+export async function startS3Server(name: string): Promise<S3TestEnvironment> {
+  const { S3_ENDPOINT, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY } = process.env;
   if (S3_ENDPOINT) {
     return {
       endpoint: S3_ENDPOINT,
       credentials: { accessKeyId: S3_ACCESS_KEY_ID ?? 'test', secretAccessKey: S3_SECRET_ACCESS_KEY ?? 'test' },
       stop: async () => undefined
     };
-  }
-
-  if (!(await isDockerAvailable())) {
-    if (CI) {
-      throw new Error('Docker is required to run the S3-compatible tests');
-    }
-    return undefined;
   }
 
   const server = s3Servers[name];

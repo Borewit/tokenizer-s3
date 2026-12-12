@@ -1,8 +1,8 @@
 import { type GetObjectRequest, S3Client } from '@aws-sdk/client-s3';
 import { fromNodeProviderChain } from '@aws-sdk/credential-providers';
-import { assert } from 'chai';
 import { parseFromTokenizer as mmParseFromTokenizer } from 'music-metadata';
 import { type ITokenizer, isRandomAccessTokenizer } from 'strtok3';
+import { assert, describe, it } from 'vitest';
 import { makeChunkedTokenizerFromS3, makeStreamingTokenizerFromS3 } from '../../lib/index.js';
 
 const fileKeys = {
@@ -52,9 +52,7 @@ async function withS3Tokenizer<T>(
 /**
  * Compatibility with Amazon S3 itself, everything else is covered by the offline and Docker suites
  */
-describe('Amazon S3', function () {
-  this.timeout(20000);
-
+describe('Amazon S3', { timeout: 20000 }, () => {
   describe('initialize tokenizer.fileInfo', () => {
     async function checkFileInfo(chunked: boolean) {
       return withS3Tokenizer(fileKeys.sweetManLineMe, chunked, async tokenizer => {
