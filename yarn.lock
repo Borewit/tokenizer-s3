@@ -753,7 +753,6 @@ __metadata:
     vitest: "npm:5.1.2"
   peerDependencies:
     "@aws-sdk/client-s3": ">=3.0.0 <4.0.0"
-    "@aws-sdk/credential-providers": ">=3.0.0 <4.0.0"
   languageName: unknown
   linkType: soft
 

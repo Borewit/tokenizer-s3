@@ -7,6 +7,7 @@ type ByteRangeRequest = [number, number];
 export interface S3RequestResponse {
   ContentType?: string;
   ContentRange?: string;
+  ContentLength?: number;
   Body?: unknown;
 }
 
@@ -21,6 +22,25 @@ export interface S3OpenResponse {
 
 export interface S3RequestClient {
   send(command: GetObjectCommand, options?: { abortSignal?: AbortSignal }): Promise<S3RequestResponse>;
+}
+
+function isRangeNotSatisfiable(error: unknown): boolean {
+  const { name, $metadata } = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+  return name === 'InvalidRange' || $metadata?.httpStatusCode === 416;
+}
+
+function isEmptyObject(response: S3RequestResponse): boolean {
+  return response.ContentRange === undefined && response.ContentLength === 0;
+}
+
+function createEmptyResponse(response: S3RequestResponse): IRangeRequestResponse {
+  return {
+    size: 0,
+    mimeType: response.ContentType,
+    contentRange: { instanceLength: 0 },
+    acceptPartialRequests: true,
+    arrayBuffer: () => Promise.resolve(new Uint8Array(0))
+  };
 }
 
 /**
@@ -72,8 +92,22 @@ export class S3Request implements IRangeRequestClient {
   }
 
   public async getResponse(_method: string | undefined, range: ByteRangeRequest): Promise<IRangeRequestResponse> {
-    const { response, release } = await this.getRangedRequest(range);
+    let ranged: S3OpenResponse;
     try {
+      ranged = await this.getRangedRequest(range);
+    } catch (error) {
+      // An empty object has no first byte to return
+      const empty = range[0] === 0 && isRangeNotSatisfiable(error) ? await this.getEmptyObject() : undefined;
+      if (empty) {
+        return empty;
+      }
+      throw error;
+    }
+    const { response, release } = ranged;
+    try {
+      if (isEmptyObject(response)) {
+        return createEmptyResponse(response);
+      }
       const contentRange = parseContentRange(response.ContentRange as string);
       const requestedLength = range[1] - range[0] + 1;
       const { firstBytePosition, lastBytePosition } = contentRange;
@@ -98,6 +132,16 @@ export class S3Request implements IRangeRequestClient {
     } finally {
       release();
     }
+  }
+
+  /**
+   * Request the entire object, to confirm it is empty and to get its MIME-type
+   * @return Response, or undefined if the object is not empty
+   */
+  private async getEmptyObject(): Promise<IRangeRequestResponse | undefined> {
+    const { response, release } = await this.getObject();
+    release();
+    return isEmptyObject(response) ? createEmptyResponse(response) : undefined;
   }
 
   /**

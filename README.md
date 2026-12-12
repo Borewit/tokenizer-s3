@@ -6,19 +6,24 @@
 [![Known Vulnerabilities](https://snyk.io/test/github/Borewit/tokenizer-s3/badge.svg?targetFile=package.json)](https://snyk.io/test/github/Borewit/tokenizer-s3?targetFile=package.json)
 
 # @tokenizer/s3
-The tokenizer-s3 module enables seamless integration with [Amazon Web Services (AWS) S3](https://docs.aws.amazon.com/AmazonS3/latest/dev/Welcome.html), allowing you to read and tokenize data from S3 objects in a streaming fashion. This module extends the functionality of the strtok3 tokenizer by providing support for chunked S3 data access.
+Read objects from [Amazon S3](https://aws.amazon.com/s3/), and other storage with an S3-compatible API, as a [strtok3](https://github.com/Borewit/strtok3) tokenizer.
+Use it to detect the type of a file with [file-type](https://github.com/sindresorhus/file-type),
+or to read audio metadata with [music-metadata](https://github.com/Borewit/music-metadata), without downloading the entire file.
 
 ## Features
-Streaming Support: Efficiently read and tokenize data from Amazon S3 objects using streaming, which is ideal for handling large files without loading them entirely into memory.
-Integration with [strtok3](https://github.com/Borewit/strtok3): Works seamlessly with the [strtok3](https://github.com/Borewit/strtok3) tokenizer to process S3 data streams, making it easy to handle various tokenization tasks.
-Flexible Access: Provides options to configure S3 access, allowing for customized tokenization workflows based on your specific needs.
-Promise-Based API: Utilizes a promise-based API for easy integration into modern asynchronous workflows.
+
+- **Random access**: request only the parts of the object which are needed.
+- **Streaming**: read the object from start to end, without loading it entirely into memory.
+- **S3-compatible storage**: you provide the S3 client, configured for your provider. See [S3-compatible services](#s3-compatible-services).
+- **Cancellation and limits**: set a timeout, and protect against corrupt files. See [Options](#options).
 
 ## Installation
 
 ```shell
-npm install @tokenizer/s3
+npm install @tokenizer/s3 @aws-sdk/client-s3
 ```
+
+The S3 client of the AWS SDK is used for every provider, not only for Amazon S3.
 
 ## Sponsor
 If you appreciate my work and want to support the development of open-source projects like [music-metadata](https://github.com/Borewit/music-metadata), [file-type](https://github.com/sindresorhus/file-type), and [listFix()](https://github.com/Borewit/listFix), consider becoming a sponsor or making a small contribution.
@@ -29,12 +34,12 @@ or
 
 <a href="https://www.buymeacoffee.com/borewit" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/default-orange.png" alt="Buy me A coffee" height="41" width="174"></a>
 
-## API Documention
+## API documentation
 
 ### `makeChunkedTokenizerFromS3`
 
 Initialize a tokenizer, with the option for random access, 
-from an Amazon S3 client for use in extracting metadata from media files.
+from an S3 client for use in extracting metadata from media files.
 
 #### Function Signature
 
@@ -47,9 +52,9 @@ Reads from the S3 as a stream.
 
 - `s3` (`S3Client`):
 
-  The S3 client used to make requests to Amazon S3.
+  The S3 client used to make requests, configured with the region, credentials and endpoint of your provider.
   > [!NOTE]
-  > To configure AWS client authentication see [Configuration and credential file settings](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html).
+  > To configure the credentials for Amazon S3, see [Configuration and credential file settings](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html).
 
 - `objRequest` (`GetObjectRequest`):
 
@@ -69,7 +74,7 @@ Reads from the S3 as a stream.
 
 ### `makeStreamingTokenizerFromS3`
 
-Initialize a tokenizer from an Amazon S3 client for use in extracting metadata from media files.
+Initialize a tokenizer from an S3 client for use in extracting metadata from media files.
 
 #### Function Signature
 
@@ -82,9 +87,9 @@ Reads from the S3 as a stream.
 
 - `s3` (`S3Client`):
   
-  The S3 client used to make requests to Amazon S3.
-  > [!NOTE] 
-  > To configure AWS client authentication see [Configuration and credential file settings](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html).
+  The S3 client used to make requests, configured with the region, credentials and endpoint of your provider.
+  > [!NOTE]
+  > To configure the credentials for Amazon S3, see [Configuration and credential file settings](https://docs.aws.amazon.com/cli/latest/userguide/cli-configure-files.html).
  
 - `objRequest` (`GetObjectRequest`):
   
@@ -179,7 +184,7 @@ For TypeScript CommonJs backward compatibility, you can use [load-esm](https://g
 ## S3-compatible services
 
 The tokenizer never authenticates and never chooses an endpoint: it only issues ranged `GetObject` requests through the S3 client you pass in.
-Services that expose an S3-compatible API can therefore be used by configuring an AWS SDK v3 client for that provider:
+Services that expose an S3-compatible API can therefore be used by configuring an AWS SDK v3 client for that provider, for example Cloudflare R2:
 
 ```js
 import { S3Client } from '@aws-sdk/client-s3';
@@ -208,7 +213,9 @@ Changes are tested with Amazon S3, and with these S3 servers, which validate the
 | [VersityGW](https://github.com/versity/versitygw) | 1.12.0 |
 | [RustFS](https://github.com/rustfs/rustfs) | 1.0.7 |
 
-Other hosted providers are not tested. Verified behaviour:
+Hosted providers other than Amazon S3 are expected to work, but are not tested.
+
+Verified behaviour:
 
 | Behaviour | Status |
 | --- | --- |
@@ -217,8 +224,8 @@ Other hosted providers are not tested. Verified behaviour:
 | `Content-Type` mapped to `fileInfo.mimeType` | Verified |
 | `If-Match`, `If-None-Match` and `VersionId` | Forwarded unchanged from the caller's `GetObjectRequest`; verified |
 | Path-style addressing via `forcePathStyle` | Verified |
-| Virtual-host addressing | Client/DNS dependent; not exercised |
-| Zero-byte objects | Not supported; initialization fails |
+| Virtual-host addressing | Verified with Amazon S3 only |
+| Zero-byte objects | Verified; `fileInfo.size` is 0 |
 | Endpoints that ignore `Range` | Not supported; initialization fails |
 | Browser/Workers response bodies | Not supported; a Node.js `Readable` body is required |
 
@@ -236,15 +243,11 @@ Do not assume universal compatibility: record the provider, client version and a
 Determine the file type of an S3 object, based on its content:
 ```js
 import { fileTypeFromTokenizer } from 'file-type';
-import { fromEnv } from '@aws-sdk/credential-providers';
 import { S3Client } from '@aws-sdk/client-s3';
 import { makeChunkedTokenizerFromS3 } from '@tokenizer/s3';
 
-// Initialize S3 client
-const s3 = new S3Client({
-  region: 'eu-west-2',
-  credentials: fromEnv()
-});
+// Initialize S3 client, which finds your AWS credentials itself
+const s3 = new S3Client({ region: 'eu-west-2' });
 
 // Initialize S3 tokenizer
 const tokenizer = await makeChunkedTokenizerFromS3(s3, {
@@ -263,7 +266,7 @@ try {
 
 See also [example at file-type](https://github.com/sindresorhus/file-type#filetypefromtokenizertokenizer).
 
-### Reading audio metadata from Amazon S3 
+### Reading audio metadata from S3
 
 Retrieve the metadata of an audio file with [music-metadata](https://github.com/Borewit/music-metadata):
 ```js
@@ -272,7 +275,7 @@ import { S3Client } from '@aws-sdk/client-s3';
 import { parseFromTokenizer } from 'music-metadata';
 
 /**
- * Retrieve metadata from Amazon S3 object
+ * Retrieve metadata from an S3 object
  * @param s3 S3 client
  * @param objRequest S3 object request
  * @param options `music-metadata` options

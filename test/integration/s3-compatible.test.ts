@@ -162,6 +162,19 @@ for (const serverName of getServerNames()) {
     });
 
     for (const makeTokenizer of [makeChunkedTokenizerFromS3, makeStreamingTokenizerFromS3]) {
+      it(`reads an empty object, ${makeTokenizer.name}`, async () => {
+        const object = { Bucket: bucket, Key: 'empty' };
+        await client.send(new PutObjectCommand({ ...object, Body: new Uint8Array(0), ContentType: 'audio/x-wav' }));
+        try {
+          const tokenizer = await makeTokenizer(client, object);
+          assert.strictEqual(tokenizer.fileInfo.size, 0, 'fileInfo.size');
+          assert.strictEqual(tokenizer.fileInfo.mimeType, 'audio/x-wav', 'fileInfo.mimeType');
+          await tokenizer.close();
+        } finally {
+          await client.send(new DeleteObjectCommand(object));
+        }
+      });
+
       describe(`errors of ${makeTokenizer.name}`, () => {
         it('rejects a missing object', async () => {
           const error = await getError(makeTokenizer(client, { Bucket: bucket, Key: 'audio/missing.wav' }));

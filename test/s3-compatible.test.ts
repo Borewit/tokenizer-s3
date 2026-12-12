@@ -1,11 +1,13 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { type GetObjectRequest, S3Client } from '@aws-sdk/client-s3';
 import { fileTypeFromTokenizer } from 'file-type';
 import { parseFromTokenizer } from 'music-metadata';
 import { afterAll, assert, beforeAll, describe, it } from 'vitest';
 import { makeChunkedTokenizerFromS3, makeStreamingTokenizerFromS3 } from '../lib/index.js';
+import type { S3RequestClient } from '../lib/s3-request.js';
 import { S3CompatibleServer } from './s3-compatible-server.js';
 
 const key = 'audio/silence.wav';
@@ -92,17 +94,62 @@ describe('S3-compatible endpoint (offline)', { timeout: 10000 }, () => {
     }
   });
 
-  it('rejects an empty object', async () => {
-    server.addObject('empty', { data: new Uint8Array(0), contentType: 'application/octet-stream' });
-    let error: unknown;
-    try {
-      const tokenizer = await makeChunkedTokenizerFromS3(client, { Bucket: server.bucket, Key: 'empty' });
-      await tokenizer.close();
-    } catch (err) {
-      error = err;
-    }
-    assert.instanceOf(error, Error, 'empty object is rejected');
-  });
+  for (const makeTokenizer of [makeChunkedTokenizerFromS3, makeStreamingTokenizerFromS3]) {
+    describe(`empty object, ${makeTokenizer.name}`, () => {
+      const objectRequest = { Bucket: 'test-bucket', Key: 'empty' };
+
+      it('reports size 0 and the MIME-type, and has nothing to read', async () => {
+        server.addObject('empty', { data: new Uint8Array(0), contentType: 'audio/mpeg' });
+        const tokenizer = await makeTokenizer(client, objectRequest);
+        try {
+          assert.strictEqual(tokenizer.fileInfo.size, 0, 'fileInfo.size');
+          assert.strictEqual(tokenizer.fileInfo.mimeType, 'audio/mpeg', 'fileInfo.mimeType');
+          assert.strictEqual(await tokenizer.peekBuffer(new Uint8Array(1), { mayBeLess: true }), 0, 'bytes available');
+          assert.isUndefined(await fileTypeFromTokenizer(tokenizer), 'file type');
+        } finally {
+          await tokenizer.close();
+        }
+      });
+
+      it('accepts an endpoint answering with an empty body instead of an error', async () => {
+        const s3: S3RequestClient = {
+          send: async () => ({ ContentType: 'audio/mpeg', ContentLength: 0, Body: Readable.from([]) })
+        };
+        const tokenizer = await makeTokenizer(s3, objectRequest);
+        assert.strictEqual(tokenizer.fileInfo.size, 0, 'fileInfo.size');
+        await tokenizer.close();
+      });
+
+      it('rejects when the range is refused, but the object is not empty', async () => {
+        const invalidRange = Object.assign(new Error('Not satisfiable'), {
+          name: 'InvalidRange',
+          $metadata: { httpStatusCode: 416 }
+        });
+        const bodies: Readable[] = [];
+        const s3: S3RequestClient = {
+          send: async command => {
+            if (command.input.Range) {
+              throw invalidRange;
+            }
+            const body = Readable.from([new Uint8Array(10)]);
+            bodies.push(body);
+            return { ContentLength: 10, Body: body };
+          }
+        };
+        let error: unknown;
+        try {
+          await makeTokenizer(s3, objectRequest);
+        } catch (err) {
+          error = err;
+        }
+        assert.strictEqual(error, invalidRange);
+        assert.isTrue(
+          bodies.every(body => body.destroyed),
+          'body is released'
+        );
+      });
+    });
+  }
 
   it('rejects an endpoint that ignores ranged requests', async () => {
     const plainServer = new S3CompatibleServer({ ignoreRange: true });
