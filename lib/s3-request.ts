@@ -25,7 +25,7 @@ export interface S3RequestClient {
 }
 
 function isRangeNotSatisfiable(error: unknown): boolean {
-  const { name, $metadata } = error as { name?: string; $metadata?: { httpStatusCode?: number } };
+  const { name, $metadata } = (error ?? {}) as { name?: string; $metadata?: { httpStatusCode?: number } };
   return name === 'InvalidRange' || $metadata?.httpStatusCode === 416;
 }
 
