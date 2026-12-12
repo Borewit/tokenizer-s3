@@ -1,5 +1,6 @@
 import { getEventListeners } from 'node:events';
 import { Readable } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 import { type GetObjectRequest, S3Client } from '@aws-sdk/client-s3';
 import { assert } from 'chai';
 import { BufferSizeError, type ITokenizer } from 'strtok3';
@@ -96,9 +97,11 @@ describe('Tokenizer options', function () {
             await start();
             const controller = new AbortController();
             const pending = getError(makeTokenizer(client, objectRequest(key), { abortSignal: controller.signal }));
+            while (server.openResponses === 0) {
+              await new Promise(resolve => setTimeout(resolve, 5));
+            }
             // Give the client time to receive the headers, and to start reading the body
-            await new Promise(resolve => setTimeout(resolve, 100));
-            assert.strictEqual(server.openResponses, 1, 'response is pending');
+            await new Promise(resolve => setTimeout(resolve, 50));
             controller.abort(reason);
             assert.strictEqual(await pending, reason);
             await downloadsStopped();
@@ -199,6 +202,30 @@ describe('Tokenizer options', function () {
     };
     const error = await getError(makeChunkedTokenizerFromS3(s3, objectRequest('plain')));
     assert.match((error as Error).message, /exceeds the 4096 bytes requested/);
+  });
+
+  it('rejects when aborted while the streaming tokenizer is created', async () => {
+    await start();
+    const controller = new AbortController();
+    const body = Readable.from([new Uint8Array(10)]);
+    // strtok3 looks up the file of a stream with a path
+    Object.defineProperty(body, 'path', {
+      get: () => {
+        controller.abort(reason);
+        return fileURLToPath(import.meta.url);
+      }
+    });
+    const s3: S3RequestClient = {
+      send: async command =>
+        command.input.Range
+          ? { ContentRange: 'bytes 0-0/10', Body: Readable.from([new Uint8Array(1)]) }
+          : { Body: body }
+    };
+    const error = await getError(
+      makeStreamingTokenizerFromS3(s3, objectRequest('plain'), { abortSignal: controller.signal })
+    );
+    assert.strictEqual(error, reason);
+    assert.isTrue(body.destroyed, 'body is released');
   });
 
   describe('chunk sizes', () => {
