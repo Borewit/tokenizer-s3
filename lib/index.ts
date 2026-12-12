@@ -37,7 +37,7 @@ export async function makeStreamingTokenizerFromS3(
         maxBufferSize,
         fileInfo: {
           mimeType: info ? info.mimeType : response.ContentType,
-          size: info ? info.size : getRangeSize(response)
+          size: info ? info.size : getRangeSize(objRequest.Range as string, response)
         }
       });
       abortSignal?.throwIfAborted(); // Aborted while creating the tokenizer
@@ -58,13 +58,36 @@ export async function makeStreamingTokenizerFromS3(
 
 /**
  * Get the number of bytes of a response to a range specified by the caller
+ * @param range Range specified by the caller
+ * @param response Response to that range
  */
-function getRangeSize(response: S3RequestResponse): number {
-  if (!response.ContentRange) {
-    throw new Error('S3 did not return the requested range');
+function getRangeSize(range: string, response: S3RequestResponse): number {
+  const returned = response.ContentRange ? parseContentRange(response.ContentRange) : undefined;
+  const first = returned?.firstBytePosition;
+  const last = returned?.lastBytePosition;
+  if (first === undefined || last === undefined || !isRequestedRange(range, first, last, returned?.instanceLength)) {
+    throw new Error(
+      `S3 did not return the requested range ${range}, but ${response.ContentRange ?? 'the entire object'}`
+    );
   }
-  const { firstBytePosition, lastBytePosition } = parseContentRange(response.ContentRange);
-  return (lastBytePosition as number) - (firstBytePosition as number) + 1;
+  return last - first + 1;
+}
+
+/**
+ * Check a returned range, which may end before the requested range at the end of the object
+ */
+function isRequestedRange(range: string, first: number, last: number, objectSize?: number): boolean {
+  const requested = /^bytes=(\d*)-(\d*)$/.exec(range);
+  if (!requested) {
+    return true; // Leave other notations to S3
+  }
+  const [start, end] = [requested[1], requested[2]].map(value => (value === '' ? undefined : Number(value)));
+  const endOfObject = objectSize === undefined || last === objectSize - 1;
+  if (start === undefined) {
+    // The last number of bytes, or the entire object when it is smaller
+    return endOfObject && (first === 0 ? last < (end ?? 0) : last - first + 1 === end);
+  }
+  return first === start && (last === end || (endOfObject && (end === undefined || last < end)));
 }
 
 /**
