@@ -2,8 +2,8 @@ import { getEventListeners } from 'node:events';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { type GetObjectRequest, S3Client } from '@aws-sdk/client-s3';
-import { assert } from 'chai';
 import { BufferSizeError, type ITokenizer } from 'strtok3';
+import { afterEach, assert, describe, it } from 'vitest';
 import { makeChunkedTokenizerFromS3, makeStreamingTokenizerFromS3, type S3TokenizerOptions } from '../lib/index.js';
 import type { S3RequestClient } from '../lib/s3-request.js';
 import { createPatternData } from './fake-s3-client.js';
@@ -26,9 +26,7 @@ async function getError(promise: Promise<unknown>): Promise<unknown> {
   throw new Error('Expected a rejection');
 }
 
-describe('Tokenizer options', function () {
-  this.timeout(5000);
-
+describe('Tokenizer options', { timeout: 5000 }, () => {
   let server: S3CompatibleServer;
   let client: S3Client;
 

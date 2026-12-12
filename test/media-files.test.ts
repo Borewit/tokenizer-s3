@@ -1,8 +1,8 @@
 import { S3Client } from '@aws-sdk/client-s3';
-import { assert } from 'chai';
 import { fileTypeFromTokenizer } from 'file-type';
 import { type IOptions, parseFromTokenizer } from 'music-metadata';
 import type { IRandomAccessTokenizer } from 'strtok3';
+import { afterAll, assert, beforeAll, beforeEach, describe, it } from 'vitest';
 import { makeChunkedTokenizerFromS3 } from '../lib/index.js';
 import { createLargeMatroska, createMp3, createPdf } from './media-fixtures.js';
 import { S3CompatibleServer } from './s3-compatible-server.js';
@@ -15,7 +15,7 @@ describe('Media files', () => {
   const pdf = createPdf();
   const largeMatroska = createLargeMatroska('Emptiness', 1000, 3_000_000);
 
-  before(async () => {
+  beforeAll(async () => {
     server.addObject('silence.mp3', { data: mp3, contentType: 'audio/mpeg' });
     server.addObject('empty.pdf', { data: pdf, contentType: 'application/pdf' });
     server.addObject('large.mkv', { data: largeMatroska, contentType: 'video/matroska' });
@@ -33,7 +33,7 @@ describe('Media files', () => {
     server.bytesSent = 0;
   });
 
-  after(async () => {
+  afterAll(async () => {
     client.destroy();
     await server.stop();
   });
