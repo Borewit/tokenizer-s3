@@ -301,3 +301,7 @@ A module implementation of this example can be found in [@music-metadata/s3](htt
 ## Dependency graph
 
 ![dependency graph](doc/dependency.svg)
+
+## Licence
+
+[MIT License](LICENSE.txt)
