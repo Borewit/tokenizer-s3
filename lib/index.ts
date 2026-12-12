@@ -39,6 +39,7 @@ export async function makeStreamingTokenizerFromS3(
           size: info.size
         }
       });
+      abortSignal?.throwIfAborted(); // Aborted while creating the tokenizer
       rejectWithAbortReason(tokenizer, abortSignal);
       return releaseOnClose(tokenizer, release);
     } catch (error) {
