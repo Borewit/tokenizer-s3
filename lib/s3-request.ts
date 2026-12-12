@@ -50,10 +50,20 @@ export class S3Request implements IRangeRequestClient {
     return merged;
   }
 
-  public async buildArrayBuffer(response: S3RequestResponse): Promise<Uint8Array> {
+  /**
+   * Read the body of a response into memory
+   * @param response Response to read
+   * @param maxLength Maximum number of bytes to accept
+   */
+  public async buildArrayBuffer(response: S3RequestResponse, maxLength: number): Promise<Uint8Array> {
     const buffers: Uint8Array[] = [];
+    let length = 0;
     if (response.Body instanceof Readable) {
       for await (const chunk of response.Body) {
+        length += chunk.length;
+        if (length > maxLength) {
+          throw new Error(`S3 response exceeds the ${maxLength} bytes requested`);
+        }
         buffers.push(chunk);
       }
       return S3Request.mergeUint8Arrays(...buffers);
@@ -65,9 +75,18 @@ export class S3Request implements IRangeRequestClient {
     const { response, release } = await this.getRangedRequest(range);
     try {
       const contentRange = parseContentRange(response.ContentRange as string);
+      const requestedLength = range[1] - range[0] + 1;
+      const { firstBytePosition, lastBytePosition } = contentRange;
+      if (
+        firstBytePosition !== undefined &&
+        lastBytePosition !== undefined &&
+        lastBytePosition - firstBytePosition + 1 > requestedLength
+      ) {
+        throw new Error(`S3 response ${response.ContentRange} exceeds the ${requestedLength} bytes requested`);
+      }
       // Read the body right away: an unread body keeps the connection occupied,
       // and the range tokenizer does not read the body of its initial request.
-      const data = await this.buildArrayBuffer(response);
+      const data = await this.buildArrayBuffer(response, requestedLength);
 
       return {
         size: contentRange?.instanceLength as number,

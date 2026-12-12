@@ -8,6 +8,8 @@ export interface S3CompatibleObject {
   versionId?: string;
   /** Additional headers of a response with the entire object, for example a checksum. */
   headers?: Record<string, string>;
+  /** Never send the bytes from this position on, and keep the response open. */
+  stallFrom?: number;
 }
 
 export interface RecordedRequest {
@@ -22,6 +24,8 @@ export interface RecordedRequest {
 export interface S3CompatibleServerOptions {
   /** Simulate a provider that ignores the Range header and always returns the full object. */
   ignoreRange?: boolean;
+  /** Simulate a provider that answers a ranged request with everything from the start of the range. */
+  ignoreRangeEnd?: boolean;
 }
 
 /**
@@ -33,6 +37,8 @@ export class S3CompatibleServer {
   public readonly bucket = 'test-bucket';
   /** Number of connections accepted, to verify connections are reused. */
   public connectionCount = 0;
+  /** Number of responses neither completed nor disconnected. */
+  public openResponses = 0;
 
   private readonly objects = new Map<string, S3CompatibleObject>();
   private readonly server: Server = createServer((request, response) => {
@@ -65,6 +71,10 @@ export class S3CompatibleServer {
   }
 
   private handle(request: IncomingMessage, response: ServerResponse): void {
+    this.openResponses++;
+    response.once('close', () => {
+      this.openResponses--;
+    });
     const method = request.method ?? 'GET';
     const url = new URL(request.url ?? '/', 'http://localhost');
     const key = this.getKey(url.pathname);
@@ -122,7 +132,7 @@ export class S3CompatibleServer {
     const range = this.options.ignoreRange ? undefined : request.headers.range;
     if (range === undefined) {
       response.writeHead(200, { ...headers, ...object.headers, 'Content-Length': String(totalSize) });
-      response.end(method === 'HEAD' ? undefined : Buffer.from(object.data));
+      this.sendBody(response, method, object, 0, totalSize);
       return;
     }
 
@@ -133,13 +143,32 @@ export class S3CompatibleServer {
       return;
     }
 
-    const [first, last] = parsed;
+    const first = parsed[0];
+    const last = this.options.ignoreRangeEnd ? totalSize - 1 : parsed[1];
     response.writeHead(206, {
       ...headers,
       'Content-Length': String(last - first + 1),
       'Content-Range': `bytes ${first}-${last}/${totalSize}`
     });
-    response.end(method === 'HEAD' ? undefined : Buffer.from(object.data.subarray(first, last + 1)));
+    this.sendBody(response, method, object, first, last + 1);
+  }
+
+  private sendBody(
+    response: ServerResponse,
+    method: string,
+    object: S3CompatibleObject,
+    start: number,
+    end: number
+  ): void {
+    const { data, stallFrom } = object;
+    if (method === 'HEAD') {
+      response.end();
+    } else if (stallFrom !== undefined && stallFrom < end) {
+      response.flushHeaders();
+      response.write(Buffer.from(data.subarray(start, Math.max(start, stallFrom))));
+    } else {
+      response.end(Buffer.from(data.subarray(start, end)));
+    }
   }
 
   private getKey(pathname: string): string {
