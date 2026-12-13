@@ -35,6 +35,7 @@ describe('Tokenizer options', { timeout: 5000 }, () => {
     const data = createPatternData(size);
     server.addObject('plain', { data });
     server.addObject('stalled', { data, stallFrom });
+    server.addObject('no-response', { data, stallResponse: true });
     server.addObject('stalled-start', { data, stallFrom: 0 });
     // The SDK wraps the body of a response with a checksum in another stream
     server.addObject('stalled-start-checksum', {
@@ -90,22 +91,20 @@ describe('Tokenizer options', { timeout: 5000 }, () => {
           assert.lengthOf(server.requests, 0);
         });
 
-        for (const key of ['stalled-start', 'stalled-start-checksum']) {
-          it(`cancels the initialization while reading the response (${key})`, async () => {
-            await start();
-            const controller = new AbortController();
-            const pending = getError(makeTokenizer(client, objectRequest(key), { abortSignal: controller.signal }));
-            while (server.openResponses === 0) {
-              await new Promise(resolve => setTimeout(resolve, 5));
-            }
-            // Give the client time to receive the headers, and to start reading the body
-            await new Promise(resolve => setTimeout(resolve, 50));
-            controller.abort(reason);
-            assert.strictEqual(await pending, reason);
-            await downloadsStopped();
-            assert.lengthOf(getEventListeners(controller.signal, 'abort'), 0, 'listeners');
-          });
-        }
+        it('cancels the initialization while waiting for the response', async () => {
+          await start();
+          const controller = new AbortController();
+          const pending = getError(
+            makeTokenizer(client, objectRequest('no-response'), { abortSignal: controller.signal })
+          );
+          while (server.openResponses === 0) {
+            await new Promise(resolve => setTimeout(resolve, 5));
+          }
+          controller.abort(reason);
+          assert.strictEqual(await pending, reason);
+          await downloadsStopped();
+          assert.lengthOf(getEventListeners(controller.signal, 'abort'), 0, 'listeners');
+        });
 
         it('takes precedence over other errors once aborted', async () => {
           await start();
@@ -183,15 +182,34 @@ describe('Tokenizer options', { timeout: 5000 }, () => {
           });
         }
       });
-
-      it('refuses a response larger than requested', async () => {
-        await start({ ignoreRangeEnd: true });
-        const error = await getError(makeTokenizer(client, objectRequest('plain')));
-        assert.match((error as Error).message, /exceeds the \d+ bytes requested/);
-        await downloadsStopped();
-      });
     });
   }
+
+  for (const key of ['stalled-start', 'stalled-start-checksum']) {
+    it(`cancels the initialization of the chunked tokenizer while reading the response (${key})`, async () => {
+      await start();
+      const controller = new AbortController();
+      const pending = getError(
+        makeChunkedTokenizerFromS3(client, objectRequest(key), { abortSignal: controller.signal })
+      );
+      while (server.openResponses === 0) {
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      // Give the client time to receive the headers, and to start reading the body
+      await new Promise(resolve => setTimeout(resolve, 50));
+      controller.abort(reason);
+      assert.strictEqual(await pending, reason);
+      await downloadsStopped();
+      assert.lengthOf(getEventListeners(controller.signal, 'abort'), 0, 'listeners');
+    });
+  }
+
+  it('refuses a response larger than requested', async () => {
+    await start({ ignoreRangeEnd: true });
+    const error = await getError(makeChunkedTokenizerFromS3(client, objectRequest('plain')));
+    assert.match((error as Error).message, /exceeds the \d+ bytes requested/);
+    await downloadsStopped();
+  });
 
   it('refuses a body larger than announced', async () => {
     await start();
@@ -217,7 +235,7 @@ describe('Tokenizer options', { timeout: 5000 }, () => {
       send: async command =>
         command.input.Range
           ? { ContentRange: 'bytes 0-0/10', Body: Readable.from([new Uint8Array(1)]) }
-          : { Body: body }
+          : { ContentLength: 10, Body: body }
     };
     const error = await getError(
       makeStreamingTokenizerFromS3(s3, objectRequest('plain'), { abortSignal: controller.signal })

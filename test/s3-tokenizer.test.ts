@@ -15,7 +15,7 @@ function createClient() {
 
 describe('S3 tokenizer (offline)', () => {
   describe('makeStreamingTokenizerFromS3', () => {
-    it('reads file-info from the probe request and the body from the full request', async () => {
+    it('reads file-info and the body from a single request', async () => {
       const s3 = createClient();
       const tokenizer = await makeStreamingTokenizerFromS3(s3, { Bucket: 'bucket', Key: key });
       try {
@@ -26,9 +26,30 @@ describe('S3 tokenizer (offline)', () => {
         await tokenizer.readBuffer(buffer);
         assert.deepEqual(Array.from(buffer), Array.from(createPatternData(16)), 'first bytes');
 
-        assert.lengthOf(s3.requests, 2, 'request count');
-        assert.strictEqual(s3.requests[0].Range, 'bytes=0-0', 'probe range');
-        assert.isUndefined(s3.requests[1].Range, 'body request has no range');
+        assert.deepEqual(
+          s3.requests.map(request => request.Range),
+          [undefined],
+          'requests'
+        );
+      } finally {
+        await tokenizer.close();
+      }
+    });
+
+    it('requests the size separately from a client which does not report the length', async () => {
+      const s3 = new FakeS3Client({ [key]: { data: createPatternData(size), contentType, omitLength: true } });
+      const tokenizer = await makeStreamingTokenizerFromS3(s3, { Bucket: 'bucket', Key: key });
+      try {
+        assert.strictEqual(tokenizer.fileInfo.mimeType, contentType, 'fileInfo.mimeType');
+        assert.strictEqual(tokenizer.fileInfo.size, size, 'fileInfo.size');
+        const buffer = new Uint8Array(size);
+        await tokenizer.readBuffer(buffer);
+        assert.deepEqual(buffer, createPatternData(size), 'entire object');
+        assert.deepEqual(
+          s3.requests.map(request => request.Range),
+          [undefined, 'bytes=0-0', undefined],
+          'requests'
+        );
       } finally {
         await tokenizer.close();
       }

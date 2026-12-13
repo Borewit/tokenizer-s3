@@ -13,6 +13,8 @@ export interface S3CompatibleObject {
   rangeHeaders?: Record<string, string>;
   /** Never send the bytes from this position on, and keep the response open. */
   stallFrom?: number;
+  /** Never answer the request, not even with headers. */
+  stallResponse?: boolean;
 }
 
 export interface RecordedRequest {
@@ -101,6 +103,10 @@ export class S3CompatibleServer {
 
     if (!object) {
       this.sendError(response, 404, 'NoSuchKey', `The specified key does not exist: ${key}`);
+      return;
+    }
+
+    if (object.stallResponse) {
       return;
     }
 
