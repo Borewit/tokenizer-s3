@@ -716,13 +716,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tokenizer/range@npm:^0.15.0":
-  version: 0.15.0
-  resolution: "@tokenizer/range@npm:0.15.0"
+"@tokenizer/range@npm:^0.16.0":
+  version: 0.16.0
+  resolution: "@tokenizer/range@npm:0.16.0"
   dependencies:
     debug: "npm:^4.4.3"
-    strtok3: "npm:^10.6.3"
-  checksum: 10c0/a85644e2096ec23b544b18868495dfd4487697203859c35be8ac7ac0617ce10bad4b5abebc12b6b34465a5544f09300f96d3e2a09ed1b38d8b49029765312b72
+    strtok3: "npm:^10.9.0"
+  checksum: 10c0/3d5e486364ab64c23d3f65b35f8476fa39aac818b6a9bc1a38f702f512c9c65059031ebebd105bc34efeda59179ed40913361ea243650b76e0bce61c1660bc0d
   languageName: node
   linkType: hard
 
@@ -733,14 +733,14 @@ __metadata:
     "@aws-sdk/client-s3": "npm:^3.1187.0"
     "@aws-sdk/credential-providers": "npm:^3.1187.0"
     "@biomejs/biome": "npm:2.6.10"
-    "@tokenizer/range": "npm:^0.15.0"
+    "@tokenizer/range": "npm:^0.16.0"
     "@tokenizer/token": "npm:^0.3.0"
     "@types/node": "npm:^26.6.11"
     "@vitest/coverage-v8": "npm:5.1.2"
     del-cli: "npm:^7.0.0"
     file-type: "npm:^21.3.4"
     music-metadata: "npm:^13.2.1"
-    strtok3: "npm:^10.8.0"
+    strtok3: "npm:^10.9.0"
     typescript: "npm:^7.0.2"
     vite: "npm:^8.4.2"
     vitest: "npm:5.1.2"
@@ -1717,7 +1717,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"strtok3@npm:^10.3.4, strtok3@npm:^10.6.3, strtok3@npm:^10.8.0":
+"strtok3@npm:^10.3.4, strtok3@npm:^10.8.0, strtok3@npm:^10.9.0":
   version: 10.9.0
   resolution: "strtok3@npm:10.9.0"
   dependencies:

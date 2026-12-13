@@ -127,6 +127,11 @@ const tokenizer = await makeChunkedTokenizerFromS3(s3, objRequest, {
 `maxBufferSize` does not limit the total memory used: the chunked tokenizer keeps the ranges it fetched until it is released,
 and reading into your own buffer is not limited.
 
+### Reading beyond the end
+
+Both tokenizers reject a read beyond the end of the object with the `EndOfStreamError` of [strtok3](https://github.com/Borewit/strtok3).
+Set `mayBeLess` to get the remaining bytes instead: `tokenizer.readBuffer(buffer, { mayBeLess: true })`.
+
 ### Reading a part of an object
 
 To read a file embedded in an object, such as a track in an uncompressed archive, use a view of [strtok3](https://github.com/Borewit/strtok3) on the chunked tokenizer.
