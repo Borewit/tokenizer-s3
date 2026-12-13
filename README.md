@@ -232,7 +232,7 @@ Verified behaviour:
 | Path-style addressing via `forcePathStyle` | Verified |
 | Virtual-host addressing | Verified with Amazon S3 only |
 | Zero-byte objects | Verified; `fileInfo.size` is 0 |
-| Endpoints that ignore `Range` | Not supported; initialization fails |
+| Endpoints that ignore `Range` | Streaming tokenizer without a `Range` only; verified with a test server |
 | Browser/Workers response bodies | Not supported; a Node.js `Readable` body is required |
 
 The Docker-backed suite runs with `yarn run test:integration:s3`, starts and removes its own containers, and skips when Docker is unavailable.

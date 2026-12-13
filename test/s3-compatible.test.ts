@@ -128,39 +128,39 @@ describe('S3-compatible endpoint (offline)', { timeout: 10000 }, () => {
         );
         assert.isUndefined(result);
       });
-
-      it('rejects when the range is refused, but the object is not empty', async () => {
-        const invalidRange = Object.assign(new Error('Not satisfiable'), {
-          name: 'InvalidRange',
-          $metadata: { httpStatusCode: 416 }
-        });
-        const bodies: Readable[] = [];
-        const s3: S3RequestClient = {
-          send: async command => {
-            if (command.input.Range) {
-              throw invalidRange;
-            }
-            const body = Readable.from([new Uint8Array(10)]);
-            bodies.push(body);
-            return { ContentLength: 10, Body: body };
-          }
-        };
-        let error: unknown;
-        try {
-          await makeTokenizer(s3, objectRequest);
-        } catch (err) {
-          error = err;
-        }
-        assert.strictEqual(error, invalidRange);
-        assert.isTrue(
-          bodies.every(body => body.destroyed),
-          'body is released'
-        );
-      });
     });
   }
 
-  it('rejects an endpoint that ignores ranged requests', async () => {
+  it('rejects when the range is refused, but the object is not empty', async () => {
+    const invalidRange = Object.assign(new Error('Not satisfiable'), {
+      name: 'InvalidRange',
+      $metadata: { httpStatusCode: 416 }
+    });
+    const bodies: Readable[] = [];
+    const s3: S3RequestClient = {
+      send: async command => {
+        if (command.input.Range) {
+          throw invalidRange;
+        }
+        const body = Readable.from([new Uint8Array(10)]);
+        bodies.push(body);
+        return { ContentLength: 10, Body: body };
+      }
+    };
+    let error: unknown;
+    try {
+      await makeChunkedTokenizerFromS3(s3, objectRequest());
+    } catch (err) {
+      error = err;
+    }
+    assert.strictEqual(error, invalidRange);
+    assert.isTrue(
+      bodies.every(body => body.destroyed),
+      'body is released'
+    );
+  });
+
+  it('supports an endpoint that ignores ranged requests for streaming only', async () => {
     const plainServer = new S3CompatibleServer({ ignoreRange: true });
     plainServer.addObject(key, { data: wav, contentType: 'audio/x-wav' });
     const plainEndpoint = await plainServer.start();
@@ -179,6 +179,11 @@ describe('S3-compatible endpoint (offline)', { timeout: 10000 }, () => {
       }
       assert.instanceOf(error, Error, 'request is rejected');
       assert.match((error as Error).message, /Content range must be provided/);
+
+      const tokenizer = await makeStreamingTokenizerFromS3(plainClient, { Bucket: plainServer.bucket, Key: key });
+      assert.strictEqual(tokenizer.fileInfo.size, wav.length, 'fileInfo.size');
+      assert.strictEqual((await fileTypeFromTokenizer(tokenizer))?.mime, 'audio/wav', 'fileType.mime');
+      await tokenizer.close();
     } finally {
       plainClient.destroy();
       await plainServer.stop();

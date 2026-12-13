@@ -64,12 +64,14 @@ describe('Release S3 connections', { timeout: 5000 }, () => {
           for (let i = 0; i < repeat; i++) {
             let error: unknown;
             try {
-              await makeTokenizer(client, objectRequest(key));
+              // The chunked tokenizer requests a range itself
+              const Range = makeTokenizer === makeStreamingTokenizerFromS3 ? 'bytes=0-99' : undefined;
+              await makeTokenizer(client, { ...objectRequest(key), Range });
             } catch (err) {
               error = err;
             }
             assert.instanceOf(error, Error);
-            assert.match((error as Error).message, /Content range must be provided/);
+            assert.match((error as Error).message, /Content range must be provided|did not return the requested range/);
           }
         });
       }

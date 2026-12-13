@@ -28,16 +28,21 @@ export async function makeStreamingTokenizerFromS3(
   const abortInitialization = () => s3request.abort();
   abortSignal?.addEventListener('abort', abortInitialization, { once: true });
   try {
-    // The response to a range specified by the caller tells its size, otherwise determine the size of the object first
-    const info = objRequest.Range === undefined ? await s3request.getResponse('GET', [0, 0]) : undefined;
-    const { response, release } = await s3request.getObject();
+    let { response, release } = await s3request.getObject();
     try {
+      let size = objRequest.Range === undefined ? response.ContentLength : getRangeSize(objRequest.Range, response);
+      if (size === undefined) {
+        // Free the connection first, as the S3 client may have no other available
+        release();
+        size = (await s3request.getResponse('GET', [0, 0])).size;
+        ({ response, release } = await s3request.getObject());
+      }
       const tokenizer = await fromStream(response.Body as Readable, {
         abortSignal,
         maxBufferSize,
         fileInfo: {
-          mimeType: info ? info.mimeType : response.ContentType,
-          size: info ? info.size : getRangeSize(objRequest.Range as string, response)
+          mimeType: response.ContentType,
+          size
         }
       });
       abortSignal?.throwIfAborted(); // Aborted while creating the tokenizer

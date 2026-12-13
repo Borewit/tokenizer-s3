@@ -5,6 +5,8 @@ import type { S3RequestClient, S3RequestResponse } from '../lib/s3-request.js';
 export interface FakeS3Object {
   data: Uint8Array;
   contentType?: string;
+  /** Do not report the length of the entire object. */
+  omitLength?: boolean;
 }
 
 /**
@@ -37,6 +39,7 @@ export class FakeS3Client implements S3RequestClient {
     if (range === undefined) {
       return {
         ContentType: object.contentType,
+        ContentLength: object.omitLength ? undefined : totalSize,
         Body: Readable.from([object.data], { objectMode: false })
       };
     }
