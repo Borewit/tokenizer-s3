@@ -182,7 +182,7 @@ try {
 Module: version [0.3.0](https://github.com/Borewit/tokenizer-s3/releases/tag/v0.3.0) migrated from [CommonJS](https://en.wikipedia.org/wiki/CommonJS) to [pure ECMAScript Module (ESM)](https://gist.github.com/sindresorhus/a39789f98801d908bbc7ff3ecc99d99c).
 The distributed JavaScript codebase is compliant with the [ECMAScript 2020 (11th Edition)](https://en.wikipedia.org/wiki/ECMAScript_version_history#11th_Edition_%E2%80%93_ECMAScript_2020) standard.
 
-This module requires a [Node.js ≥ 16](https://nodejs.org/en/about/previous-releases) engine.
+This module requires a [Node.js ≥ 20](https://nodejs.org/en/about/previous-releases) engine.
 Browsers are not supported, as the response of the S3 client is read as a Node.js stream.
 
 For TypeScript CommonJs backward compatibility, you can use [load-esm](https://github.com/Borewit/load-esm).
