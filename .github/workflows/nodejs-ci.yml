@@ -1,7 +1,9 @@
 name: Node.js CI
 
 on:
+  # Branches are checked by their pull request, or when started manually
   push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
@@ -21,6 +23,8 @@ jobs:
     steps:
 
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - run: corepack enable yarn
 
@@ -64,6 +68,8 @@ jobs:
     steps:
 
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - run: corepack enable yarn
 
@@ -92,23 +98,15 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
 
-    env:
-      YARN_IGNORE_NODE: 1
-
     permissions:
       id-token: write
       contents: read
 
     steps:
 
-      - name: Configure AWS OIDC Session
-        uses: aws-actions/configure-aws-credentials@v6
-        with:
-          aws-region: eu-west-2
-          role-to-assume: arn:aws:iam::970661486861:role/github-Borewit-tokenizer-s3
-          role-session-name: GithubActionS3
-
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - run: corepack enable yarn
 
@@ -125,6 +123,14 @@ jobs:
         uses: actions/download-artifact@v8
         with:
           name: build
+
+      # Just before the tests, so the earlier steps run without AWS session credentials
+      - name: Configure AWS OIDC Session
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-region: eu-west-2
+          role-to-assume: arn:aws:iam::970661486861:role/github-Borewit-tokenizer-s3
+          role-session-name: GithubActionS3
 
       - name: Run Amazon S3 integration tests
         run: yarn run test:integration
@@ -147,6 +153,8 @@ jobs:
     steps:
 
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - run: corepack enable yarn
 
@@ -181,6 +189,8 @@ jobs:
     steps:
 
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - run: corepack enable yarn
 
