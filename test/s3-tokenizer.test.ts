@@ -1,3 +1,4 @@
+import { EndOfStreamError } from 'strtok3';
 import { assert, describe, it } from 'vitest';
 import { makeChunkedTokenizerFromS3, makeStreamingTokenizerFromS3 } from '../lib/index.js';
 import { createPatternData, FakeS3Client } from './fake-s3-client.js';
@@ -89,6 +90,23 @@ describe('S3 tokenizer (offline)', () => {
       }
     });
 
+    it('shares a request between overlapping peeks', async () => {
+      const s3 = createClient();
+      const tokenizer = await makeChunkedTokenizerFromS3(s3, { Bucket: 'bucket', Key: key });
+      try {
+        const positions = [4500, 4508];
+        const buffers = positions.map(() => new Uint8Array(16));
+        await Promise.all(buffers.map((buffer, i) => tokenizer.peekBuffer(buffer, { position: positions[i] })));
+        buffers.forEach((buffer, i) => {
+          const expected = createPatternData(size).subarray(positions[i], positions[i] + 16);
+          assert.deepEqual(Array.from(buffer), Array.from(expected), `bytes at ${positions[i]}`);
+        });
+        assert.lengthOf(s3.requests, 2, 'request count');
+      } finally {
+        await tokenizer.close();
+      }
+    });
+
     it('aborts in-flight requests', async () => {
       const s3 = createClient();
       const tokenizer = await makeChunkedTokenizerFromS3(s3, { Bucket: 'bucket', Key: key });
@@ -107,4 +125,20 @@ describe('S3 tokenizer (offline)', () => {
       }
     });
   });
+
+  for (const makeTokenizer of [makeStreamingTokenizerFromS3, makeChunkedTokenizerFromS3]) {
+    it(`${makeTokenizer.name} rejects reading beyond the end of the object with an EndOfStreamError`, async () => {
+      const tokenizer = await makeTokenizer(createClient(), { Bucket: 'bucket', Key: key });
+      try {
+        await tokenizer.ignore(size - 4);
+        const error = await tokenizer.readBuffer(new Uint8Array(8)).then(
+          () => undefined,
+          err => err
+        );
+        assert.instanceOf(error, EndOfStreamError);
+      } finally {
+        await tokenizer.close();
+      }
+    });
+  }
 });
