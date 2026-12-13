@@ -308,9 +308,28 @@ console.log(metadata);
 
 A module implementation of this example can be found in [@music-metadata/s3](https://github.com/Borewit/music-metadata-s3).
 
-## Dependency graph
+## Dependencies
 
-![dependency graph](doc/dependency.svg)
+```mermaid
+graph TD;
+    S3("@tokenizer/s3")-->R("@tokenizer/range")
+    S3-->S(strtok3)
+    S3-. "peer dependency" .->AWS("@aws-sdk/client-s3")
+    R-->S
+    R-->D(debug)
+    S-->TO("@tokenizer/token")
+    style S3 fill:#FAA,stroke:#A44,color:#000
+    style AWS fill:#CCC,stroke:#888,color:#000
+    style D fill:#CCC,stroke:#888,color:#000
+```
+
+Direct dependencies and their roles (see [package.json](package.json) for versions):
+
+| Dependency | Role |
+| --- | --- |
+| [@tokenizer/range](https://github.com/Borewit/tokenizer-range) | Random access, by requesting and caching ranges of the object. |
+| [strtok3](https://github.com/Borewit/strtok3) | Tokenizer interfaces, and the tokenizer reading a stream. |
+| [@aws-sdk/client-s3](https://github.com/aws/aws-sdk-js-v3/tree/main/clients/client-s3) | Sends the requests to S3. Peer dependency: you install it, and provide the client. |
 
 ## Licence
 
