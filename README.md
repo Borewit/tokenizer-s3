@@ -131,6 +131,7 @@ and reading into your own buffer is not limited.
 
 Both tokenizers reject a read beyond the end of the object with the `EndOfStreamError` of [strtok3](https://github.com/Borewit/strtok3).
 Set `mayBeLess` to get the remaining bytes instead: `tokenizer.readBuffer(buffer, { mayBeLess: true })`.
+The streaming tokenizer still rejects a read with a `position` beyond the end, as it cannot skip to that position.
 
 ### Reading a part of an object
 
