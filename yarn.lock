@@ -740,7 +740,7 @@ __metadata:
     "@vitest/coverage-v8": "npm:5.1.2"
     del-cli: "npm:^7.0.0"
     file-type: "npm:^22.3.0"
-    music-metadata: "npm:^13.2.1"
+    music-metadata: "npm:^13.5.1"
     strtok3: "npm:^10.9.0"
     typescript: "npm:^7.0.2"
     vite: "npm:^8.4.4"
@@ -1475,18 +1475,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"music-metadata@npm:^13.2.1":
-  version: 13.4.0
-  resolution: "music-metadata@npm:13.4.0"
+"music-metadata@npm:^13.5.1":
+  version: 13.5.1
+  resolution: "music-metadata@npm:13.5.1"
   dependencies:
     "@borewit/text-codec": "npm:^0.2.3"
     "@tokenizer/token": "npm:^0.3.0"
     debug: "npm:^4.4.3"
     media-typer: "npm:^2.0.0"
-    strtok3: "npm:^10.8.0"
+    strtok3: "npm:^10.9.0"
     token-types: "npm:^6.1.2"
     win-guid: "npm:^0.2.1"
-  checksum: 10c0/e743443aa367a65d6fb76bfd1202f7788721b0b7f4f45f3188d43b10b64a2519e660d1cdbc952474385aace83bbd07aae7aeba442362f862f3eead3655ee8bbd
+  checksum: 10c0/7cc43d95e07f69cccfa26e80ca80842e5578b89da11f944b9ad2efd2c3fab38f6370437dc7794b48672117a5b52b806617bbb799b7a9d2a73d0226fa76ef393c
   languageName: node
   linkType: hard
 
