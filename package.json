@@ -1,6 +1,6 @@
 {
   "name": "@tokenizer/s3",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Read S3 objects as a strtok3 tokenizer, from Amazon S3 and S3-compatible storage",
   "type": "module",
   "exports": "./lib/index.js",
