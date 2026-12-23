@@ -717,13 +717,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@tokenizer/range@npm:^0.16.0":
-  version: 0.16.0
-  resolution: "@tokenizer/range@npm:0.16.0"
+"@tokenizer/range@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "@tokenizer/range@npm:1.0.0"
   dependencies:
-    debug: "npm:^4.4.3"
+    obug: "npm:^3.0.0"
     strtok3: "npm:^10.9.0"
-  checksum: 10c0/3d5e486364ab64c23d3f65b35f8476fa39aac818b6a9bc1a38f702f512c9c65059031ebebd105bc34efeda59179ed40913361ea243650b76e0bce61c1660bc0d
+  checksum: 10c0/e2778b23ce60027c408b78fd29cfdf3219e161717485f0e66c0e0c0c3a8be45ac059e3d0eb4e0405504479bf215c7cfe90b672eb515760ebe90fbbb40c7ea593
   languageName: node
   linkType: hard
 
@@ -734,7 +734,7 @@ __metadata:
     "@aws-sdk/client-s3": "npm:^3.1187.0"
     "@aws-sdk/credential-providers": "npm:^3.1187.0"
     "@biomejs/biome": "npm:2.6.10"
-    "@tokenizer/range": "npm:^0.16.0"
+    "@tokenizer/range": "npm:^1.0.0"
     "@tokenizer/token": "npm:^0.3.0"
     "@types/node": "npm:^26.6.11"
     "@vitest/coverage-v8": "npm:5.1.2"
