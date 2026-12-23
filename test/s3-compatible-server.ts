@@ -31,6 +31,8 @@ export interface S3CompatibleServerOptions {
   ignoreRange?: boolean;
   /** Simulate a provider that answers a ranged request with everything from the start of the range. */
   ignoreRangeEnd?: boolean;
+  /** Simulate a provider that ignores the If-Match header. */
+  ignoreIfMatch?: boolean;
 }
 
 /**
@@ -125,7 +127,7 @@ export class S3CompatibleServer {
     }
 
     const ifMatch = request.headers['if-match'];
-    if (typeof ifMatch === 'string' && ifMatch !== etag) {
+    if (typeof ifMatch === 'string' && ifMatch !== etag && !this.options.ignoreIfMatch) {
       this.sendError(response, 412, 'PreconditionFailed', 'At least one of the preconditions failed');
       return;
     }
