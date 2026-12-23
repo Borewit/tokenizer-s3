@@ -64,7 +64,7 @@
     "url": "https://github.com/Borewit/tokenizer-s3/issues"
   },
   "dependencies": {
-    "@tokenizer/range": "^0.16.0",
+    "@tokenizer/range": "^1.0.0",
     "strtok3": "^10.9.0"
   },
   "peerDependencies": {
