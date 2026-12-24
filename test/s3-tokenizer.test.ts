@@ -1,4 +1,4 @@
-import { EndOfStreamError } from 'strtok3';
+import { AbortError, EndOfStreamError } from 'strtok3';
 import { assert, describe, it } from 'vitest';
 import { makeChunkedTokenizerFromS3, makeStreamingTokenizerFromS3 } from '../lib/index.js';
 import { createPatternData, FakeS3Client } from './fake-s3-client.js';
@@ -128,19 +128,18 @@ describe('S3 tokenizer (offline)', () => {
       }
     });
 
-    it('aborts in-flight requests', async () => {
+    it('rejects reads after abort() without a request', async () => {
       const s3 = createClient();
       const tokenizer = await makeChunkedTokenizerFromS3(s3, { Bucket: 'bucket', Key: key });
       try {
+        const requests = s3.requests.length;
         await tokenizer.abort();
-        let error: unknown;
-        try {
-          await tokenizer.readBuffer(new Uint8Array(8), { position: 4500 });
-        } catch (err) {
-          error = err;
-        }
-        assert.instanceOf(error, Error, 'read after abort fails');
-        assert.isTrue(s3.abortedSignals[s3.abortedSignals.length - 1], 'request signalled abort');
+        const error = await tokenizer.readBuffer(new Uint8Array(8), { position: 4500 }).then(
+          () => undefined,
+          err => err
+        );
+        assert.instanceOf(error, AbortError);
+        assert.lengthOf(s3.requests, requests, 'requests');
       } finally {
         await tokenizer.close();
       }
