@@ -316,11 +316,11 @@ graph TD;
     S3-->S(strtok3)
     S3-. "peer dependency" .->AWS("@aws-sdk/client-s3")
     R-->S
-    R-->D(debug)
+    R-->O(obug)
     S-->TO("@tokenizer/token")
     style S3 fill:#FAA,stroke:#A44,color:#000
     style AWS fill:#CCC,stroke:#888,color:#000
-    style D fill:#CCC,stroke:#888,color:#000
+    style O fill:#CCC,stroke:#888,color:#000
 ```
 
 Direct dependencies and their roles (see [package.json](package.json) for versions):
