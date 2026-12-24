@@ -735,7 +735,7 @@ __metadata:
     "@aws-sdk/credential-providers": "npm:^3.1187.0"
     "@biomejs/biome": "npm:2.6.10"
     "@tokenizer/range": "npm:^1.0.1"
-    "@tokenizer/token": "npm:^0.3.0"
+    "@tokenizer/token": "npm:^1.0.0"
     "@types/node": "npm:^26.6.11"
     "@vitest/coverage-v8": "npm:5.1.2"
     del-cli: "npm:^7.0.0"
