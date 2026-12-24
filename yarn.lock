@@ -740,7 +740,7 @@ __metadata:
     "@vitest/coverage-v8": "npm:5.1.2"
     del-cli: "npm:^7.0.0"
     file-type: "npm:^22.3.0"
-    music-metadata: "npm:^13.5.1"
+    music-metadata: "npm:^13.6.3"
     strtok3: "npm:^10.9.0"
     typescript: "npm:^7.0.2"
     vite: "npm:^8.4.4"
@@ -1482,18 +1482,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"music-metadata@npm:^13.5.1":
-  version: 13.5.1
-  resolution: "music-metadata@npm:13.5.1"
+"music-metadata@npm:^13.6.3":
+  version: 13.6.3
+  resolution: "music-metadata@npm:13.6.3"
   dependencies:
     "@borewit/text-codec": "npm:^0.2.3"
-    "@tokenizer/token": "npm:^0.3.0"
-    debug: "npm:^4.4.3"
+    "@tokenizer/token": "npm:^1.0.0"
     media-typer: "npm:^2.0.0"
-    strtok3: "npm:^10.9.0"
-    token-types: "npm:^6.1.2"
+    obug: "npm:^3.0.0"
+    strtok3: "npm:^10.10.1"
+    token-types: "npm:^6.2.1"
     win-guid: "npm:^0.2.1"
-  checksum: 10c0/7cc43d95e07f69cccfa26e80ca80842e5578b89da11f944b9ad2efd2c3fab38f6370437dc7794b48672117a5b52b806617bbb799b7a9d2a73d0226fa76ef393c
+  checksum: 10c0/4429d2de175fb0a7768ab8a7227d39299a1f1ee6562659b1f6b046f948f459d2f270d78c82a6b429521c3c33550d56d9bfd24afac571239d3fba7b555cf11c43
   languageName: node
   linkType: hard
 
@@ -1725,7 +1725,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"strtok3@npm:^10.11.0, strtok3@npm:^10.6.3, strtok3@npm:^10.8.0, strtok3@npm:^10.9.0":
+"strtok3@npm:^10.10.1, strtok3@npm:^10.11.0, strtok3@npm:^10.6.3, strtok3@npm:^10.8.0, strtok3@npm:^10.9.0":
   version: 10.11.0
   resolution: "strtok3@npm:10.11.0"
   dependencies:
@@ -1789,6 +1789,17 @@ __metadata:
     "@tokenizer/token": "npm:^0.3.0"
     ieee754: "npm:^1.2.1"
   checksum: 10c0/9aea20c6e59afc0cb527f6ad78aeff3bf34b8c604f4d33320269fe12e66edf84afed99cd9c3aba0221378f5a6ac7b54af825873d5dd4f492e10cf562f2d96e86
+  languageName: node
+  linkType: hard
+
+"token-types@npm:^6.2.1":
+  version: 6.2.1
+  resolution: "token-types@npm:6.2.1"
+  dependencies:
+    "@borewit/text-codec": "npm:^0.2.3"
+    "@tokenizer/token": "npm:^1.0.0"
+    ieee754: "npm:^1.2.1"
+  checksum: 10c0/a23c68c4553e9122a8efb93e2755155df57e68acf6b4d78e7bad1d367220df5f3a50e7eb1cb601f3b8f844cb451a1ee15332309727e888d61f22c9da8cabcc99
   languageName: node
   linkType: hard
 
