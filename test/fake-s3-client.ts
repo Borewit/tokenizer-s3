@@ -15,14 +15,12 @@ export interface FakeS3Object {
  */
 export class FakeS3Client implements S3RequestClient {
   public readonly requests: GetObjectRequest[] = [];
-  public readonly abortedSignals: boolean[] = [];
 
   public constructor(private readonly objects: Record<string, FakeS3Object>) {}
 
   public async send(command: GetObjectCommand, options?: { abortSignal?: AbortSignal }): Promise<S3RequestResponse> {
     const request = command.input;
     this.requests.push({ ...request });
-    this.abortedSignals.push(options?.abortSignal?.aborted ?? false);
 
     if (options?.abortSignal?.aborted) {
       throw new DOMException('Request aborted', 'AbortError');

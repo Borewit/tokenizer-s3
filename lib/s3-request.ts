@@ -119,7 +119,7 @@ export class S3Request implements IRangeRequestClient {
         throw new Error(`S3 response ${response.ContentRange} exceeds the ${requestedLength} bytes requested`);
       }
       // Read the body right away: an unread body keeps the connection occupied,
-      // and the range tokenizer does not read the body of its initial request.
+      // and the range tokenizer does not always read the body of its initial request.
       const data = await this.buildArrayBuffer(response, requestedLength);
 
       return {
