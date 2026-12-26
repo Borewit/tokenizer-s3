@@ -133,6 +133,14 @@ Both tokenizers reject a read beyond the end of the object with the `EndOfStream
 Set `mayBeLess` to get the remaining bytes instead: `tokenizer.readBuffer(buffer, { mayBeLess: true })`.
 The streaming tokenizer still rejects a read with a `position` beyond the end, as it cannot skip to that position.
 
+### Object replaced while reading
+
+The chunked tokenizer sends a request for each range it reads.
+To prevent mixing the bytes of two versions of an object, every request after the first one sends the `ETag` of the first response as `If-Match`.
+If the object was replaced in between, the read is rejected with the error `The S3 object changed while it was being read`, with the error of S3 as its `cause`.
+A response with another `ETag` is rejected as well, in case the endpoint ignores `If-Match`.
+When you specify a `VersionId` or `IfMatch` yourself, no condition is added.
+
 ### Reading a part of an object
 
 To read a file embedded in an object, such as a track in an uncompressed archive, use a view of [strtok3](https://github.com/Borewit/strtok3) on the chunked tokenizer.
@@ -229,6 +237,7 @@ Verified behaviour:
 | Full `GET` without `Range` (streaming tokenizer) | Required; verified |
 | `Content-Type` mapped to `fileInfo.mimeType` | Verified |
 | `If-Match`, `If-None-Match` and `VersionId` | Forwarded unchanged from the caller's `GetObjectRequest`; verified |
+| `If-Match` with the `ETag` of the first response | Verified; Amazon S3 with an unchanged object only |
 | Path-style addressing via `forcePathStyle` | Verified |
 | Virtual-host addressing | Verified with Amazon S3 only |
 | Zero-byte objects | Verified; `fileInfo.size` is 0 |

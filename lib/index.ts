@@ -146,7 +146,8 @@ function rejectWithAbortReason(tokenizer: ITokenizer, abortSignal?: AbortSignal)
  * @param s3 S3 client
  * @param objRequest S3 object request, without a `Range`
  * @param options Tokenizer options
- * @return Tokenizer supporting random-access
+ * @return Tokenizer supporting random-access.
+ * Reads reject when the object is replaced after the first request, unless `VersionId` or `IfMatch` is specified.
  */
 export async function makeChunkedTokenizerFromS3(
   s3: S3RequestClient,

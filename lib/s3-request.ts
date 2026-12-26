@@ -8,6 +8,7 @@ export interface S3RequestResponse {
   ContentType?: string;
   ContentRange?: string;
   ContentLength?: number;
+  ETag?: string;
   Body?: unknown;
 }
 
@@ -29,6 +30,15 @@ function isRangeNotSatisfiable(error: unknown): boolean {
   return name === 'InvalidRange' || $metadata?.httpStatusCode === 416;
 }
 
+function isPreconditionFailed(error: unknown): boolean {
+  const { name, $metadata } = (error ?? {}) as { name?: string; $metadata?: { httpStatusCode?: number } };
+  return name === 'PreconditionFailed' || $metadata?.httpStatusCode === 412;
+}
+
+function createObjectChangedError(cause?: unknown): Error {
+  return new Error('The S3 object changed while it was being read', { cause });
+}
+
 function isEmptyObject(response: S3RequestResponse): boolean {
   return response.ContentRange === undefined && response.ContentLength === 0;
 }
@@ -48,11 +58,17 @@ function createEmptyResponse(response: S3RequestResponse): IRangeRequestResponse
  */
 export class S3Request implements IRangeRequestClient {
   private readonly abortController = new AbortController();
+  /** Each request has to return the version of the object of the first response, as the caller did not select one. */
+  private readonly pinVersion: boolean;
+  /** ETag of the first response, sent as `If-Match` with the requests that follow. */
+  private etag?: string;
 
   constructor(
     private s3: S3RequestClient,
     private objRequest: GetObjectRequest
-  ) {}
+  ) {
+    this.pinVersion = objRequest.VersionId === undefined && objRequest.IfMatch === undefined;
+  }
 
   /**
    * Concatenate given array of Uint8Arrays
@@ -111,6 +127,9 @@ export class S3Request implements IRangeRequestClient {
       const contentRange = parseContentRange(response.ContentRange as string);
       const requestedLength = range[1] - range[0] + 1;
       const { firstBytePosition, lastBytePosition } = contentRange;
+      if (firstBytePosition !== range[0]) {
+        throw new Error(`S3 response ${response.ContentRange} does not start at the requested position ${range[0]}`);
+      }
       if (
         firstBytePosition !== undefined &&
         lastBytePosition !== undefined &&
@@ -189,15 +208,37 @@ export class S3Request implements IRangeRequestClient {
       abort();
     };
 
+    const etag = this.etag;
     try {
-      response = await this.s3.send(new GetObjectCommand(request), { abortSignal: controller.signal });
+      response = await this.s3.send(new GetObjectCommand(etag ? { ...request, IfMatch: etag } : request), {
+        abortSignal: controller.signal
+      });
       if (controller.signal.aborted) {
         abort(); // Aborted before the body was known
       }
+      this.checkVersion(response);
       return { response, release };
     } catch (error) {
       release();
-      throw error;
+      throw etag && isPreconditionFailed(error) ? createObjectChangedError(error) : error;
+    }
+  }
+
+  /**
+   * Remember the ETag of the first response, and check it for the responses that follow,
+   * also when the endpoint ignored the `If-Match` condition.
+   */
+  private checkVersion(response: S3RequestResponse): void {
+    if (!this.pinVersion || response.ETag === undefined) {
+      return;
+    }
+    if (this.etag === undefined) {
+      // A weak ETag never matches the condition
+      if (!response.ETag.startsWith('W/')) {
+        this.etag = response.ETag;
+      }
+    } else if (response.ETag !== this.etag) {
+      throw createObjectChangedError();
     }
   }
 

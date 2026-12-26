@@ -161,6 +161,28 @@ for (const serverName of getServerNames()) {
       }
     });
 
+    it('rejects reading an object replaced after the first request', async () => {
+      const object = { Bucket: bucket, Key: 'replaced.bin' };
+      const data = new Uint8Array(64 * 1024).map((_, i) => i % 251);
+      await client.send(new PutObjectCommand({ ...object, Body: data }));
+      try {
+        const tokenizer = await makeChunkedTokenizerFromS3(client, object, { initialChunkSize: 1024 });
+        try {
+          await client.send(new PutObjectCommand({ ...object, Body: data.map(value => 255 - value) }));
+          const error = await tokenizer.readBuffer(new Uint8Array(4), { position: 30000 }).then(
+            () => undefined,
+            (err: unknown) => err as Error
+          );
+          assert.strictEqual(error?.message, 'The S3 object changed while it was being read');
+          assert.strictEqual((error?.cause as Error | undefined)?.name, 'PreconditionFailed', 'cause');
+        } finally {
+          await tokenizer.close();
+        }
+      } finally {
+        await client.send(new DeleteObjectCommand(object));
+      }
+    });
+
     for (const makeTokenizer of [makeChunkedTokenizerFromS3, makeStreamingTokenizerFromS3]) {
       it(`reads an empty object, ${makeTokenizer.name}`, async () => {
         const object = { Bucket: bucket, Key: 'empty' };
